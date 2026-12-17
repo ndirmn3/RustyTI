@@ -42,10 +42,22 @@ fn path() -> PathBuf {
 }
 
 impl Settings {
+    #[cfg(target_arch = "wasm32")]
+    pub fn load() -> Settings {
+        crate::web::load("rustyti-settings").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn save(&self) {
+        crate::web::store("rustyti-settings", &serde_json::to_string(self).unwrap_or_default());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load() -> Settings {
         std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn save(&self) {
         let _ = std::fs::create_dir_all(crate::data_dir());
         let tmp = path().with_extension("tmp");

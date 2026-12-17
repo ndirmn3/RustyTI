@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RustyTI</title>
+  <meta name="description" content="Manage the files on a TI-84 Plus CE from your browser over USB.">
+  <link rel="icon" type="image/png" href="rustyti.png">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #202020; }
+    @media (prefers-color-scheme: light) { html, body { background: #f3f3f3; } #loading { color: #555; } }
+    canvas#rustyti { position: fixed; inset: 0; width: 100%; height: 100%; outline: none; }
+    #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+      font: 15px system-ui, "Segoe UI", sans-serif; color: #bbb; text-align: center; }
+  </style>
+</head>
+<body>
+  <canvas id="rustyti"></canvas>
+  <div id="loading">Loading RustyTI…<noscript> RustyTI needs JavaScript.</noscript></div>
+  <script type="module">
+    import init from "./rustyti.js";
+    init().catch((e) => {
+      document.getElementById("loading").textContent = "RustyTI couldn't load: " + e;
+    });
+  </script>
+</body>
+</html>

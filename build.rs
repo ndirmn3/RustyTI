@@ -1,5 +1,9 @@
 fn main() {
     println!("cargo:rerun-if-changed=assets/rustyti.ico");
+    // The icon and version info are for the Windows .exe only.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
     let v = std::env::var("CARGO_PKG_VERSION").unwrap();
     let n = v.split(['.', '-']).take(3).collect::<Vec<_>>().join(",");
     let ico = format!("{}/assets/rustyti.ico", std::env::var("CARGO_MANIFEST_DIR").unwrap()).replace('\\', "/");

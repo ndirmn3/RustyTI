@@ -7,12 +7,12 @@ RustyTI is not affiliated with or endorsed by Texas Instruments.
 ## Features
 
 - **Connection**: finds the calculator automatically when it's plugged in, reconnects after unplugging, and shows its model, OS version, memory and status.
-- **Files**: list programs, apps, AppVars, lists, matrices, strings, pictures, images and other variables. You can search, sort, multi-select (Ctrl/Shift-click, Ctrl+A), and filter by type.
+- **Files**: list programs, apps, AppVars, lists, matrices, strings, pictures, images and other variables. You can search, sort, multi-select (Ctrl-click picks single items, Shift-click picks a range, Ctrl+A picks all), and filter by type.
   - **Send**: send `.8x*` / `.8c*` files and Flash apps (`.8ek`) with the toolbar, Ctrl+O, or drag-and-drop from Explorer. You choose RAM or Archive (Archive by default; this can be changed in Settings). When a file already exists, you choose Replace / Skip / Cancel, with "do this for all".
   - **Save to PC**: save one file or many to a folder.
   - **Manage**: rename (programs, AppVars, named lists), delete, and move between RAM and Archive.
 - **Live screen**: 320×240 view of the calculator screen, with pause, 1×/2×/3× zoom, Save PNG and Copy.
-- **Backup & restore**: back up everything to a zip of standard TI files plus `manifest.json`, by default in `%LOCALAPPDATA%\RustyTI\Backups`. Restore from a backup zip or from loose TI files, keeping each item's RAM/Archive location.
+- **Backup & restore**: back up everything to a zip of standard TI files plus `manifest.json`, by default in `%LOCALAPPDATA%\RustyTI\Backups`. Restore from a backup zip or from loose TI files, keeping each item's RAM/Archive location. Before restoring, it lists the files already on the calculator and lets you skip them (the default), replace them, or cancel. Right-click a backup to rename or delete it.
 - **Calculator info**: model, OS and boot versions, hardware version, RAM and Archive use, battery state, Python/exact-math capability, file counts, installed apps, and diagnostics (USB port and driver state, recent link events, "Copy diagnostics").
 - **TI-BASIC editor**: open a program from the calculator or a `.8xp`, or start a new one. Edit it as text with syntax colors and a searchable token catalog; typing `->` becomes `→`. Then Save .8xp or Send. Protected programs open read-only.
 - **Viewer** for compiled (assembly/C) programs and AppVars: type, size, header and hex dump.
@@ -42,11 +42,30 @@ cargo run --release
 
 `release.ps1` puts build output in `..\target` so this folder stays free of artifacts.
 
-With a calculator connected (and RustyTI closed), a debug build can run a hardware self-test. It goes through every command using only a scratch program named `RTITEST`, which it creates and deletes:
+With a calculator connected (and RustyTI closed), a debug build can run a hardware self-test. It goes through every command using only its own scratch files (the program `RTITEST`/`RTITEST2`, the AppVar `RTIAV`/`RTIAV2` and the list `RTIL`/`RTIL2`), which it creates and deletes. If an earlier run was interrupted, add `--cleanup` to remove what it left:
 
 ```powershell
-cargo run -- --selftest
+cargo run -- --selftest --cleanup
 ```
+
+## Web version
+
+The same app also runs in a browser: it's built to WebAssembly and talks to the calculator over WebUSB. `web.ps1` builds it into `..\pages`, a static site you can host anywhere that serves HTTPS, such as Cloudflare Pages.
+
+- It works in Chrome, Edge and Opera on a computer. Firefox, Safari and phone browsers don't support WebUSB.
+- The first time, click **Connect calculator** and pick it from the browser's list. After that it connects automatically on that site.
+- On Windows the browser can only reach the calculator through the WinUSB driver. Set the port up once with the Windows app (or [Zadig](https://zadig.akeo.ie/)). While TI Connect CE's driver is on the port, the browser can't use it.
+- Differences from the Windows app: no update checks, no backup folder (a backup downloads as a zip, and you restore by picking one), no data folder and no C builds. Saved files go to the browser's downloads. Settings are kept in the browser.
+
+To build it you need the WebAssembly target and a `wasm-bindgen` that matches the version in `Cargo.lock`:
+
+```powershell
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130
+.\web.ps1
+```
+
+To host it on Cloudflare Pages, open **Workers & Pages › Create › Pages › Upload assets** in the dashboard and upload the `pages` folder. No build command is needed. With Wrangler it's `npx wrangler pages deploy ..\pages --project-name rustyti`. The `_headers` file in it allows the page to use USB.
 
 ## Layout
 
@@ -54,7 +73,9 @@ cargo run -- --selftest
 |---|---|
 | `src/link.rs` | DUSB transport: raw and virtual packets, buffer negotiation, acknowledgements |
 | `src/calc.rs` | Calculator commands: parameters, file list, send, receive, delete, rename, screenshot |
-| `src/device.rs` | Background thread that owns the USB link, runs jobs and handles plug/unplug |
+| `src/device.rs` | Background task that owns the USB link, runs jobs and handles plug/unplug |
+| `src/rt.rs` | Small async helpers so the same USB code runs on a thread (Windows) or in the browser |
+| `src/host.rs`, `src/web.rs` | Opening and saving files on each platform, and the browser-only pieces |
 | `src/driver.rs` | Finds the calculator in Windows' device list and installs the inbox WinUSB driver |
 | `src/files.rs` | `.8x*` variable files and `.8ek` Flash app files, and name conversion |
 | `src/tokens.rs` | TI-BASIC tokenizer and detokenizer (table in `assets/tokens.tsv`) |
@@ -62,6 +83,7 @@ cargo run -- --selftest
 | `src/update.rs` | Update check and install |
 | `src/ui/` | The window: files, screen, backup, info, settings, editors |
 | `installer/RustyTI.iss` | Inno Setup script |
+| `web/` | The web page and headers that `web.ps1` copies into `..\pages` |
 | `scripts/` | Regenerate the token table and the icon |
 
 ## Credits

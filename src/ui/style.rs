@@ -1,11 +1,10 @@
 //! Look and feel shared with Rustclip: Windows 11 colors, Segoe fonts and the small controls.
 
 use eframe::egui::{
-    self, pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Id, Rect, Response,
+    self, pos2, text::LayoutJob, vec2, Align2, Color32, CornerRadius, FontDefinitions, FontFamily, FontId, Id, Rect, Response,
     Sense, Stroke, StrokeKind, TextFormat, Ui, UiBuilder, WidgetInfo, WidgetType,
 };
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::Arc;
 
 static DARK: AtomicBool = AtomicBool::new(false);
 
@@ -60,59 +59,99 @@ palette! {
     TOK_TYPE: 0x267F99, 0x4EC9B0;
 }
 
-pub const I_SEARCH: char = '\u{E721}';
-pub const I_HOME: char = '\u{E80F}';
-pub const I_FILTER: char = '\u{E71C}';
-pub const I_DOC: char = '\u{E8A5}';
-pub const I_CODE: char = '\u{E943}';
-pub const I_PHOTO: char = '\u{EB9F}';
-pub const I_APPS: char = '\u{ED35}';
-pub const I_LIST: char = '\u{EA37}';
-pub const I_VAR: char = '\u{E8EF}';
-pub const I_DRIVE: char = '\u{EDA2}';
-pub const I_SETTINGS: char = '\u{E713}';
-pub const I_DELETE: char = '\u{E74D}';
-pub const I_SELECT_ALL: char = '\u{E8B3}';
-pub const I_CLEAR_SEL: char = '\u{E8E6}';
-pub const I_PANE: char = '\u{E8A0}';
-pub const I_CHECK: char = '\u{E73E}';
-pub const I_CHEVRON: char = '\u{E76C}';
-pub const I_UP: char = '\u{E74A}';
-pub const I_DOWN: char = '\u{E74B}';
-pub const I_WARN: char = '\u{E7BA}';
-pub const I_INFO: char = '\u{E946}';
-pub const I_UPDATE: char = '\u{E895}';
-pub const I_FOLDER: char = '\u{E8B7}';
-pub const I_THEME: char = '\u{E790}';
-pub const I_CALC: char = '\u{E8EF}';
-pub const I_SCREEN: char = '\u{E7F4}';
-pub const I_BACKUP: char = '\u{EDE1}';
-pub const I_UPLOAD: char = '\u{E898}';
-pub const I_DOWNLOAD: char = '\u{E896}';
-pub const I_REFRESH: char = '\u{E72C}';
-pub const I_RENAME: char = '\u{E8AC}';
-pub const I_ARCHIVE: char = '\u{E7B8}';
-pub const I_EDIT: char = '\u{E70F}';
-pub const I_SAVE: char = '\u{E74E}';
-pub const I_COPY: char = '\u{E8C8}';
-pub const I_PAUSE: char = '\u{E769}';
-pub const I_PLAY: char = '\u{E768}';
-pub const I_ZOOM: char = '\u{E71E}';
-pub const I_LOCK: char = '\u{E72E}';
-pub const I_USB: char = '\u{E88E}';
-pub const I_OPEN: char = '\u{E8E5}';
-pub const I_BUILD: char = '\u{E90F}';
-pub const I_MIN: char = '\u{E921}';
-pub const I_MAX: char = '\u{E922}';
-pub const I_RESTORE: char = '\u{E923}';
-pub const I_CLOSE: char = '\u{E8BB}';
+/// Segoe Fluent Icons on Windows; on the web, glyphs from egui's bundled open fonts.
+macro_rules! icons {
+    ($($name:ident = $win:literal, $web:literal;)*) => {
+        $(#[cfg(not(target_arch = "wasm32"))] pub const $name: char = $win; #[cfg(target_arch = "wasm32")] pub const $name: char = $web;)*
+        #[cfg(test)]
+        const WEB_ICONS: &[(&str, char)] = &[$((stringify!($name), $web)),*];
+    };
+}
+
+icons! {
+    I_SEARCH = '\u{E721}', '🔍';
+    I_HOME = '\u{E80F}', '🏠';
+    I_FILTER = '\u{E71C}', '⏷';
+    I_DOC = '\u{E8A5}', '🗋';
+    I_CODE = '\u{E943}', '📜';
+    I_PHOTO = '\u{EB9F}', '🖼';
+    I_APPS = '\u{ED35}', '📦';
+    I_LIST = '\u{EA37}', '☰';
+    I_VAR = '\u{E8EF}', '🖩';
+    I_DRIVE = '\u{EDA2}', '🖴';
+    I_SETTINGS = '\u{E713}', '⚙';
+    I_DELETE = '\u{E74D}', '🗑';
+    I_SELECT_ALL = '\u{E8B3}', '☑';
+    I_CLEAR_SEL = '\u{E8E6}', '☐';
+    I_PANE = '\u{E8A0}', '🗖';
+    I_CHECK = '\u{E73E}', '✔';
+    I_CHEVRON = '\u{E76C}', '⏵';
+    I_UP = '\u{E74A}', '⏶';
+    I_DOWN = '\u{E74B}', '⏷';
+    I_WARN = '\u{E7BA}', '⚠';
+    I_INFO = '\u{E946}', 'ℹ';
+    I_UPDATE = '\u{E895}', '🔃';
+    I_FOLDER = '\u{E8B7}', '🗀';
+    I_THEME = '\u{E790}', '🌙';
+    I_CALC = '\u{E8EF}', '🖩';
+    I_SCREEN = '\u{E7F4}', '🖥';
+    I_BACKUP = '\u{EDE1}', '🗄';
+    I_UPLOAD = '\u{E898}', '⬆';
+    I_DOWNLOAD = '\u{E896}', '⬇';
+    I_REFRESH = '\u{E72C}', '🔄';
+    I_RENAME = '\u{E8AC}', '✏';
+    I_ARCHIVE = '\u{E7B8}', '📥';
+    I_EDIT = '\u{E70F}', '✏';
+    I_SAVE = '\u{E74E}', '💾';
+    I_COPY = '\u{E8C8}', '📋';
+    I_PAUSE = '\u{E769}', '⏸';
+    I_PLAY = '\u{E768}', '▶';
+    I_ZOOM = '\u{E71E}', '🔎';
+    I_LOCK = '\u{E72E}', '🔒';
+    I_USB = '\u{E88E}', '🔌';
+    I_OPEN = '\u{E8E5}', '🗁';
+    I_BUILD = '\u{E90F}', '🔨';
+    I_MIN = '\u{E921}', '🗕';
+    I_MAX = '\u{E922}', '🗖';
+    I_RESTORE = '\u{E923}', '🗖';
+    I_CLOSE = '\u{E8BB}', '🗙';
+}
 
 pub const TITLE_H: f32 = 44.0;
 pub const SIDEBAR_W: f32 = 228.0;
 pub const PREVIEW_W: f32 = 280.0;
 pub const ROW_H: f32 = 36.0;
 
+/// The web build can't use Windows' fonts, so it keeps egui's bundled ones (Ubuntu, Noto Emoji and
+/// egui's icon font, all under open licenses).
+#[cfg(target_arch = "wasm32")]
+fn fonts() -> FontDefinitions {
+    let mut fonts = FontDefinitions::default();
+    let proportional = fonts.families[&FontFamily::Proportional].clone();
+    let icons = ["emoji-icon-font", "NotoEmoji-Regular"].into_iter().map(String::from).chain(proportional.iter().cloned()).collect();
+    fonts.families.insert(FontFamily::Name("semibold".into()), proportional);
+    fonts.families.insert(FontFamily::Name("icons".into()), icons);
+    fonts
+}
+
 pub fn setup_style(ctx: &egui::Context) {
+    #[cfg(target_arch = "wasm32")]
+    ctx.set_fonts(fonts());
+    #[cfg(not(target_arch = "wasm32"))]
+    ctx.set_fonts(windows_fonts());
+    ctx.all_styles_mut(|style| {
+        style.spacing.item_spacing = vec2(8.0, 4.0);
+        style.spacing.button_padding = vec2(10.0, 5.0);
+        style.interaction.selectable_labels = false;
+        style.text_styles.insert(egui::TextStyle::Body, font(14.0));
+        style.text_styles.insert(egui::TextStyle::Button, font(14.0));
+    });
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn windows_fonts() -> FontDefinitions {
+    use eframe::egui::FontData;
+    use std::sync::Arc;
     let mut fonts = FontDefinitions::default();
     let dir = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".into()) + "\\Fonts\\";
     let mut add = |key: &str, file: &str| {
@@ -131,14 +170,7 @@ pub fn setup_style(ctx: &egui::Context) {
     fonts.families.insert(FontFamily::Monospace, family([mono, symbols.clone(), regular.clone()]));
     fonts.families.insert(FontFamily::Name("semibold".into()), family([semibold, regular, symbols]));
     fonts.families.insert(FontFamily::Name("icons".into()), family([icons, None, None]));
-    ctx.set_fonts(fonts);
-    ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = vec2(8.0, 4.0);
-        style.spacing.button_padding = vec2(10.0, 5.0);
-        style.interaction.selectable_labels = false;
-        style.text_styles.insert(egui::TextStyle::Body, font(14.0));
-        style.text_styles.insert(egui::TextStyle::Button, font(14.0));
-    });
+    fonts
 }
 
 pub fn apply_theme(ctx: &egui::Context, dark: bool) {
@@ -508,5 +540,17 @@ mod tests {
         for (src, lang) in [("If A=1:Then\nDisp \"HI→\"\nEnd", Lang::Basic), ("#include <tice.h>\nint main(void) { /* x */ return 0; } // \"s\"", Lang::C)] {
             assert_eq!(highlight(src, lang, font(13.0)).text, src);
         }
+    }
+}
+
+#[cfg(test)]
+mod web_icon_tests {
+    /// The browser build has only egui's bundled fonts, so every web icon must be in them or it shows as a box.
+    #[test]
+    fn web_icons_exist_in_bundled_fonts() {
+        let fonts = eframe::egui::epaint::text::Fonts::new(1.0, 2048, eframe::egui::FontDefinitions::default());
+        let id = eframe::egui::FontId::proportional(14.0);
+        let missing: Vec<String> = super::WEB_ICONS.iter().filter(|(_, c)| !fonts.has_glyph(&id, *c)).map(|(n, c)| format!("{n} {c} U+{:04X}", *c as u32)).collect();
+        assert!(missing.is_empty(), "missing: {missing:#?}");
     }
 }

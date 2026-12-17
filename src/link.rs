@@ -3,7 +3,8 @@
 //! [size u32 BE][type u16 BE][data], split over as many raw packets as the negotiated size needs.
 
 use nusb::transfer::{Buffer, Bulk, In, Out};
-use nusb::{Endpoint, MaybeFuture};
+use nusb::Endpoint;
+use crate::rt;
 use std::time::Duration;
 
 pub const TI_VID: u16 = 0x0451;
@@ -82,9 +83,9 @@ pub struct Link {
 }
 
 impl Link {
-    pub fn open(info: &nusb::DeviceInfo) -> Result<Link> {
-        let dev = info.open().wait().map_err(usb)?;
-        let iface = dev.claim_interface(0).wait().map_err(usb)?;
+    pub async fn open(info: &nusb::DeviceInfo) -> Result<Link> {
+        let dev = rt::usb(info.open()).await.map_err(usb)?;
+        let iface = rt::usb(dev.claim_interface(0)).await.map_err(usb)?;
         let (mut ep_in, mut ep_out) = (None, None);
         if let Some(desc) = iface.descriptor() {
             for ep in desc.endpoints() {
@@ -102,8 +103,15 @@ impl Link {
         Ok(Link { _iface: iface, out, inp, out_mps, rx: Vec::new(), max_raw: CE_MAX_RAW, timeout: Duration::from_secs(10) })
     }
 
-    fn write(&mut self, bytes: Vec<u8>) -> Result<()> {
+    async fn write(&mut self, bytes: Vec<u8>) -> Result<()> {
+        #[cfg(not(target_arch = "wasm32"))]
         let c = self.out.transfer_blocking(bytes.into(), self.timeout);
+        #[cfg(target_arch = "wasm32")]
+        let c = {
+            self.out.submit(bytes.into());
+            // WebUSB can't cancel a transfer; a timeout drops the whole link instead.
+            rt::timeout(self.timeout, self.out.next_complete()).await.ok_or(Error::Timeout)?
+        };
         match c.status {
             Ok(()) => Ok(()),
             Err(nusb::transfer::TransferError::Cancelled) => Err(Error::Timeout),
@@ -111,12 +119,18 @@ impl Link {
         }
     }
 
-    fn read_exact(&mut self, n: usize) -> Result<Vec<u8>> {
+    async fn read_exact(&mut self, n: usize) -> Result<Vec<u8>> {
         while self.rx.len() < n {
             let mps = self.inp.max_packet_size().max(8);
             let mut buf = Buffer::new(mps * (4096 / mps).max(1));
             buf.set_requested_len(mps * (4096 / mps).max(1));
+            #[cfg(not(target_arch = "wasm32"))]
             let c = self.inp.transfer_blocking(buf, self.timeout);
+            #[cfg(target_arch = "wasm32")]
+            let c = {
+                self.inp.submit(buf);
+                rt::timeout(self.timeout, self.inp.next_complete()).await.ok_or(Error::Timeout)?
+            };
             match c.status {
                 Ok(()) => self.rx.extend_from_slice(&c.buffer[..c.actual_len]),
                 Err(nusb::transfer::TransferError::Cancelled) => return Err(Error::Timeout),
@@ -126,34 +140,34 @@ impl Link {
         Ok(self.rx.drain(..n).collect())
     }
 
-    fn send_raw(&mut self, kind: u8, data: &[u8]) -> Result<()> {
+    async fn send_raw(&mut self, kind: u8, data: &[u8]) -> Result<()> {
         let mut pkt = Vec::with_capacity(data.len() + 5);
         pkt.extend_from_slice(&(data.len() as u32).to_be_bytes());
         pkt.push(kind);
         pkt.extend_from_slice(data);
         let zlp = kind == RAW_DATA_LAST && pkt.len() % self.out_mps == 0;
-        self.write(pkt)?;
+        self.write(pkt).await?;
         if zlp {
-            self.write(Vec::new())?;
+            self.write(Vec::new()).await?;
         }
         Ok(())
     }
 
-    fn recv_raw(&mut self) -> Result<(u8, Vec<u8>)> {
-        let head = self.read_exact(5)?;
+    async fn recv_raw(&mut self) -> Result<(u8, Vec<u8>)> {
+        let head = self.read_exact(5).await?;
         let size = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
         if size > 0x10000 || !(1..=5).contains(&head[4]) {
             self.rx.clear();
             return Err(Error::Protocol(format!("bad raw packet (type {}, {size} bytes)", head[4])));
         }
-        Ok((head[4], self.read_exact(size)?))
+        Ok((head[4], self.read_exact(size).await?))
     }
 
     /// Buffer size negotiation; the calculator answers with the largest raw packet it accepts.
-    pub fn negotiate(&mut self) -> Result<()> {
+    pub async fn negotiate(&mut self) -> Result<()> {
         self.rx.clear();
-        self.send_raw(RAW_BUF_REQ, &1024u32.to_be_bytes())?;
-        let (kind, data) = self.recv_raw()?;
+        self.send_raw(RAW_BUF_REQ, &1024u32.to_be_bytes()).await?;
+        let (kind, data) = self.recv_raw().await?;
         if kind != RAW_BUF_ALLOC || data.len() != 4 {
             return Err(Error::Protocol(format!("expected buffer size reply, got raw type {kind}")));
         }
@@ -162,13 +176,13 @@ impl Link {
         Ok(())
     }
 
-    fn recv_ack(&mut self) -> Result<()> {
-        let (mut kind, mut data) = self.recv_raw()?;
+    async fn recv_ack(&mut self) -> Result<()> {
+        let (mut kind, mut data) = self.recv_raw().await?;
         if kind == RAW_BUF_REQ && data.len() == 4 {
             let size = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
-            self.send_raw(RAW_BUF_ALLOC, &size.to_be_bytes())?;
+            self.send_raw(RAW_BUF_ALLOC, &size.to_be_bytes()).await?;
             self.max_raw = (size as usize).clamp(16, CE_MAX_RAW);
-            (kind, data) = self.recv_raw()?;
+            (kind, data) = self.recv_raw().await?;
         }
         if kind != RAW_ACK || data.first() != Some(&0xE0) {
             return Err(Error::Protocol(format!("expected acknowledgement, got raw type {kind}")));
@@ -176,11 +190,11 @@ impl Link {
         Ok(())
     }
 
-    pub fn send(&mut self, vtype: u16, payload: &[u8]) -> Result<()> {
-        self.send_progress(vtype, payload, &mut |_| {})
+    pub async fn send(&mut self, vtype: u16, payload: &[u8]) -> Result<()> {
+        self.send_progress(vtype, payload, &mut |_| {}).await
     }
 
-    pub fn send_progress(&mut self, vtype: u16, payload: &[u8], progress: &mut dyn FnMut(usize)) -> Result<()> {
+    pub async fn send_progress(&mut self, vtype: u16, payload: &[u8], progress: &mut dyn FnMut(usize)) -> Result<()> {
         let mut whole = Vec::with_capacity(payload.len() + 6);
         whole.extend_from_slice(&(payload.len() as u32).to_be_bytes());
         whole.extend_from_slice(&vtype.to_be_bytes());
@@ -189,18 +203,18 @@ impl Link {
         for chunk in split(&whole, self.max_raw) {
             sent += chunk.len();
             let kind = if sent == whole.len() { RAW_DATA_LAST } else { RAW_DATA };
-            self.send_raw(kind, chunk)?;
-            self.recv_ack()?;
+            self.send_raw(kind, chunk).await?;
+            self.recv_ack().await?;
             progress(sent.saturating_sub(6));
         }
         Ok(())
     }
 
-    pub fn recv_progress(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<(u16, Vec<u8>)> {
+    pub async fn recv_progress(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<(u16, Vec<u8>)> {
         let (mut declared, mut vtype, mut data) = (0usize, 0u16, Vec::new());
         let mut first = true;
         loop {
-            let (kind, raw) = self.recv_raw()?;
+            let (kind, raw) = self.recv_raw().await?;
             if kind != RAW_DATA && kind != RAW_DATA_LAST {
                 return Err(Error::Protocol(format!("expected data, got raw type {kind}")));
             }
@@ -216,7 +230,7 @@ impl Link {
             } else {
                 data.extend_from_slice(&raw);
             }
-            self.send_raw(RAW_ACK, &[0xE0, 0x00])?;
+            self.send_raw(RAW_ACK, &[0xE0, 0x00]).await?;
             progress(data.len(), declared);
             if kind == RAW_DATA_LAST {
                 break;
@@ -229,13 +243,13 @@ impl Link {
     }
 
     /// Receives the next command, waiting out delay requests and turning error packets into errors.
-    pub fn recv_cmd(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<(u16, Vec<u8>)> {
+    pub async fn recv_cmd(&mut self, progress: &mut dyn FnMut(usize, usize)) -> Result<(u16, Vec<u8>)> {
         loop {
-            let (t, d) = self.recv_progress(progress)?;
+            let (t, d) = self.recv_progress(progress).await?;
             match t {
                 V_DELAY_ACK if d.len() >= 4 => {
                     let us = u32::from_be_bytes([d[0], d[1], d[2], d[3]]).min(400_000);
-                    std::thread::sleep(Duration::from_micros(us as u64));
+                    rt::sleep(Duration::from_micros(us as u64)).await;
                 }
                 V_ERROR if d.len() >= 2 => return Err(Error::Calc(u16::from_be_bytes([d[0], d[1]]))),
                 _ => return Ok((t, d)),
@@ -243,8 +257,8 @@ impl Link {
         }
     }
 
-    pub fn expect(&mut self, want: u16) -> Result<Vec<u8>> {
-        let (t, d) = self.recv_cmd(&mut |_, _| {})?;
+    pub async fn expect(&mut self, want: u16) -> Result<Vec<u8>> {
+        let (t, d) = self.recv_cmd(&mut |_, _| {}).await?;
         if t != want {
             return Err(Error::Protocol(format!("expected packet {want:04X}, got {t:04X}")));
         }

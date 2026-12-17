@@ -69,9 +69,8 @@ impl Editor {
         })
     }
 
-    pub fn open_8xp(path: &Path) -> Result<Editor, String> {
-        let bytes = std::fs::read(path).map_err(|e| format!("Couldn't open {}: {e}", path.display()))?;
-        let e = files::read_vars(&bytes)?.into_iter().next().ok_or("empty file")?;
+    pub fn open_8xp(bytes: &[u8]) -> Result<Editor, String> {
+        let e = files::read_vars(bytes)?.into_iter().next().ok_or("empty file")?;
         Ok(Editor::from_parts(e.name, e.kind, e.data, e.archived, e.version))
     }
 
@@ -130,13 +129,8 @@ impl Editor {
                             self.error = None;
                             if send {
                                 action = Some(Action::Send(Item::Var(entry)));
-                            } else if let Some(path) =
-                                rfd::FileDialog::new().set_file_name(format!("{}.8xp", files::safe_file_stem(&entry.name))).add_filter("TI program", &["8xp"]).save_file()
-                            {
-                                action = Some(Action::Toast(match std::fs::write(&path, files::write_vars(&[entry])) {
-                                    Ok(()) => format!("Saved {}", path.display()),
-                                    Err(e) => format!("Couldn't save: {e}"),
-                                }));
+                            } else if let Some(msg) = crate::host::save(&format!("{}.8xp", files::safe_file_stem(&entry.name)), "TI program", "8xp", &files::write_vars(&[entry])) {
+                                action = Some(Action::Toast(msg));
                             }
                             if let (Kind::Basic { original, text, .. }, Some(_)) = (&mut self.kind, &action) {
                                 *original = text.clone();
@@ -152,9 +146,8 @@ impl Editor {
                 }
                 if tool_button(t, I_SAVE, "Save to PC", TEXT()).clicked() {
                     let ext = files::extension(*kind);
-                    if let Some(path) = rfd::FileDialog::new().set_file_name(format!("{}.{ext}", files::safe_file_stem(name))).add_filter(files::kind_name(*kind), &[ext]).save_file() {
-                        let r = std::fs::write(&path, files::file_bytes(&item()));
-                        action = Some(Action::Toast(r.map_or_else(|e| format!("Couldn't save: {e}"), |_| format!("Saved {}", path.display()))));
+                    if let Some(msg) = crate::host::save(&format!("{}.{ext}", files::safe_file_stem(name)), files::kind_name(*kind), ext, &files::file_bytes(&item())) {
+                        action = Some(Action::Toast(msg));
                     }
                 }
             }
@@ -356,6 +349,14 @@ fn find_project(file: &Path) -> Option<PathBuf> {
     file.ancestors().skip(1).take(4).find(|d| d.join("makefile").is_file() || d.join("Makefile").is_file()).map(PathBuf::from)
 }
 
+/// C editing never opens in the browser build (it needs the file's folder), but keep it compiling.
+#[cfg(target_arch = "wasm32")]
+fn start_build(_file: PathBuf, slot: BuildSlot, ctx: egui::Context) {
+    *crate::device::lock(&slot) = Some(Err("Building C programs needs the Windows app".into()));
+    ctx.request_repaint();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn start_build(file: PathBuf, slot: BuildSlot, ctx: egui::Context) {
     let cedev = crate::settings::Settings::load().cedev_dir();
     std::thread::spawn(move || {

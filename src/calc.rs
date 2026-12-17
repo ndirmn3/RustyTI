@@ -124,30 +124,30 @@ pub fn parse_params(d: &[u8]) -> Result<HashMap<u16, Vec<u8>>> {
 }
 
 impl Calc {
-    pub fn connect(info: &nusb::DeviceInfo) -> Result<Calc> {
-        let mut calc = Calc { link: Link::open(info)? };
-        calc.link.negotiate()?;
-        calc.link.send(V_PING, &[0, 3, 0, 1, 0, 0, 0, 0, 0x07, 0xD0])?;
-        calc.link.expect(V_MODE_SET)?;
+    pub async fn connect(info: &nusb::DeviceInfo) -> Result<Calc> {
+        let mut calc = Calc { link: Link::open(info).await? };
+        calc.link.negotiate().await?;
+        calc.link.send(V_PING, &[0, 3, 0, 1, 0, 0, 0, 0, 0x07, 0xD0]).await?;
+        calc.link.expect(V_MODE_SET).await?;
         Ok(calc)
     }
 
-    pub fn params(&mut self, ids: &[u16]) -> Result<HashMap<u16, Vec<u8>>> {
+    pub async fn params(&mut self, ids: &[u16]) -> Result<HashMap<u16, Vec<u8>>> {
         let mut p = (ids.len() as u16).to_be_bytes().to_vec();
         ids.iter().for_each(|id| p.extend_from_slice(&id.to_be_bytes()));
-        self.link.send(V_PARM_REQ, &p)?;
-        parse_params(&self.link.expect(V_PARM_DATA)?)
+        self.link.send(V_PARM_REQ, &p).await?;
+        parse_params(&self.link.expect(V_PARM_DATA).await?)
     }
 
-    pub fn list(&mut self) -> Result<Vec<Var>> {
+    pub async fn list(&mut self) -> Result<Vec<Var>> {
         let aids = [AID_VAR_SIZE, AID_VAR_TYPE, AID_ARCHIVED];
         let mut p = (aids.len() as u32).to_be_bytes().to_vec();
         aids.iter().for_each(|a| p.extend_from_slice(&a.to_be_bytes()));
         p.extend_from_slice(&[0, 1, 0, 1, 0, 1, 1]);
-        self.link.send(V_DIR_REQ, &p)?;
+        self.link.send(V_DIR_REQ, &p).await?;
         let mut vars = Vec::new();
         loop {
-            let (t, d) = self.link.recv_cmd(&mut |_, _| {})?;
+            let (t, d) = self.link.recv_cmd(&mut |_, _| {}).await?;
             match t {
                 V_EOT => break,
                 V_VAR_HDR => {
@@ -163,7 +163,7 @@ impl Calc {
         Ok(vars)
     }
 
-    pub fn receive(&mut self, var: &Var, progress: &mut dyn FnMut(usize, usize)) -> Result<Received> {
+    pub async fn receive(&mut self, var: &Var, progress: &mut dyn FnMut(usize, usize)) -> Result<Received> {
         let class = if var.kind == TYPE_APP { 0x0F } else { 0x07 };
         let aids = [AID_ARCHIVED, AID_VAR_VERSION, AID_VAR_SIZE];
         let mut p = Vec::new();
@@ -173,9 +173,9 @@ impl Calc {
         aids.iter().for_each(|a| p.extend_from_slice(&a.to_be_bytes()));
         push_attrs(&mut p, &[(AID_DATATYPE, type_attr(class, var.kind))]);
         p.extend_from_slice(&[0, 0]);
-        self.link.send(V_VAR_REQ, &p)?;
-        let (_, attrs) = parse_var_header(&self.link.expect(V_VAR_HDR)?)?;
-        let (t, data) = self.link.recv_cmd(progress)?;
+        self.link.send(V_VAR_REQ, &p).await?;
+        let (_, attrs) = parse_var_header(&self.link.expect(V_VAR_HDR).await?)?;
+        let (t, data) = self.link.recv_cmd(progress).await?;
         if t != V_VAR_CNTS {
             return Err(Error::Protocol(format!("expected variable contents, got {t:04X}")));
         }
@@ -187,7 +187,7 @@ impl Calc {
     }
 
     /// Sends a variable or (with kind 0x24) a Flash app.
-    pub fn send(&mut self, name: &str, kind: u8, data: &[u8], archived: bool, version: u8, progress: &mut dyn FnMut(usize)) -> Result<()> {
+    pub async fn send(&mut self, name: &str, kind: u8, data: &[u8], archived: bool, version: u8, progress: &mut dyn FnMut(usize)) -> Result<()> {
         let mut attrs = vec![(AID_VAR_TYPE, type_attr(0x0F, kind)), (AID_ARCHIVED, vec![archived as u8])];
         if kind != TYPE_APP {
             attrs.push((AID_VAR_VERSION, vec![0, 0, 0, version]));
@@ -197,48 +197,51 @@ impl Calc {
         p.extend_from_slice(&(data.len() as u32).to_be_bytes());
         p.push(0x01);
         push_attrs(&mut p, &attrs);
-        self.link.send(V_RTS, &p)?;
-        self.link.expect(V_DATA_ACK)?;
+        self.link.send(V_RTS, &p).await?;
+        self.link.expect(V_DATA_ACK).await?;
         let old = self.link.timeout;
         self.link.timeout = std::time::Duration::from_secs(60); // archiving into Flash can take a while
-        let r = self.link.send_progress(V_VAR_CNTS, data, progress).and_then(|_| self.link.expect(V_DATA_ACK));
+        let r = match self.link.send_progress(V_VAR_CNTS, data, progress).await {
+            Ok(()) => self.link.expect(V_DATA_ACK).await.map(|_| ()),
+            Err(e) => Err(e),
+        };
         self.link.timeout = old;
         r?;
-        self.link.send(V_EOT, &[])?;
+        self.link.send(V_EOT, &[]).await?;
         // The calculator needs a moment after EOT before it takes the next command.
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        crate::rt::sleep(std::time::Duration::from_millis(50)).await;
         Ok(())
     }
 
     /// MODIF_VAR with an empty destination deletes the variable.
-    pub fn delete(&mut self, var: &Var) -> Result<()> {
+    pub async fn delete(&mut self, var: &Var) -> Result<()> {
         let mut p = Vec::new();
         push_name(&mut p, &var.name);
         push_attrs(&mut p, &[(AID_DATATYPE, type_attr(0x0B, var.kind))]);
         p.extend_from_slice(&[0x01, 0, 0]); // ignore protection, no folder, no new name
         push_attrs(&mut p, &[]);
-        self.link.send(V_MODIF_VAR, &p)?;
-        self.link.expect(V_DATA_ACK).map(|_| ())
+        self.link.send(V_MODIF_VAR, &p).await?;
+        self.link.expect(V_DATA_ACK).await.map(|_| ())
     }
 
     /// The CE ignores MODIF_VAR renames (tilibs disables them too), so copy under the new name, then delete.
-    pub fn rename(&mut self, var: &Var, new_name: &str) -> Result<()> {
+    pub async fn rename(&mut self, var: &Var, new_name: &str) -> Result<()> {
         // Sending over an existing variable silently replaces it, so a clash would lose data.
         if new_name == var.name {
             return Ok(());
         }
-        if name_taken(&self.list()?, var.kind, new_name) {
+        if name_taken(&self.list().await?, var.kind, new_name) {
             return Err(Error::Other(format!("{new_name} already exists on the calculator")));
         }
-        let r = self.receive(var, &mut |_, _| {})?;
-        self.send(new_name, var.kind, &r.data, var.archived, r.version, &mut |_| {})?;
-        self.delete(var)
+        let r = self.receive(var, &mut |_, _| {}).await?;
+        self.send(new_name, var.kind, &r.data, var.archived, r.version, &mut |_| {}).await?;
+        self.delete(var).await
     }
 
     /// The LCD as 320×240 RGB565 little-endian pixels.
-    pub fn screenshot(&mut self) -> Result<Vec<u8>> {
-        self.link.send(V_PARM_REQ, &[0, 1, 0, 0x22])?;
-        let d = self.link.expect(V_PARM_DATA)?;
+    pub async fn screenshot(&mut self) -> Result<Vec<u8>> {
+        self.link.send(V_PARM_REQ, &[0, 1, 0, 0x22]).await?;
+        let d = self.link.expect(V_PARM_DATA).await?;
         if d.len() < 7 || be(&d[0..2]) != 1 || be(&d[2..4]) != PID_SCREENSHOT as u64 || d[4] != 0 {
             return Err(Error::Protocol("bad screenshot reply".into()));
         }

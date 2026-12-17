@@ -6,6 +6,7 @@ use crate::backup;
 use crate::calc::{Var, TYPE_APP};
 use crate::device::{self, lock, Device, Info, Outgoing, Status};
 use crate::files::{self, Item};
+use crate::host::{self, Inbox, Picked, Purpose};
 use crate::settings::{Settings, Theme};
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, ColorImage, CornerRadius, Id, Key, Layout, Modifiers, Rect, Sense, Stroke, StrokeKind, TextEdit,
@@ -151,24 +152,32 @@ pub struct App {
     send: Option<SendPlan>,
     rename: Option<(Var, String)>,
     confirm_delete: Option<Vec<Var>>,
+    backup_rename: Option<(PathBuf, String)>,
+    backup_delete: Option<PathBuf>,
     screen: Option<(u64, TextureHandle, Vec<u8>)>,
     paused: bool,
     editor: Option<editor::Editor>,
     binding: Arc<Mutex<Option<Result<(), String>>>>,
     binding_busy: bool,
     backups: Option<Vec<(PathBuf, u64, std::time::SystemTime)>>,
+    inbox: Inbox,
 }
 
 impl App {
     pub fn new(cc: &eframe::CreationContext, logo: (u32, u32, Vec<u8>)) -> App {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
         let ctx = &cc.egui_ctx;
         setup_style(ctx);
-        if let Ok(RawWindowHandle::Win32(h)) = cc.window_handle().map(|h| h.as_raw()) {
-            crate::win::round_corners(h.hwnd.get());
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            if let Ok(RawWindowHandle::Win32(h)) = cc.window_handle().map(|h| h.as_raw()) {
+                crate::win::round_corners(h.hwnd.get());
+            }
         }
         let logo = ctx.load_texture("logo", ColorImage::from_rgba_unmultiplied([logo.0 as usize, logo.1 as usize], &logo.2), TextureOptions::LINEAR);
+        #[allow(unused_mut)]
         let mut settings = Settings::load();
+        #[cfg(not(target_arch = "wasm32"))]
         if settings.auto_update && crate::update::now().saturating_sub(settings.last_update_check) > crate::update::DAY && !cfg!(debug_assertions) {
             crate::update::check(ctx);
             settings.last_update_check = crate::update::now();
@@ -200,12 +209,15 @@ impl App {
             send: None,
             rename: None,
             confirm_delete: None,
+            backup_rename: None,
+            backup_delete: None,
             screen: None,
             paused: false,
             editor: None,
             binding: Arc::new(Mutex::new(None)),
             binding_busy: false,
             backups: None,
+            inbox: Inbox::default(),
         }
     }
 
@@ -283,24 +295,32 @@ impl App {
         self.vars.iter().filter(|v| self.selected.contains(&key(v))).cloned().collect()
     }
 
-    /// Opens files picked or dropped by the user and asks how to send them.
+    /// Opens files given on the command line or dropped from Explorer.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn open_files(&mut self, paths: Vec<PathBuf>) {
-        let (mut items, mut problems, mut restore) = (Vec::new(), Vec::new(), false);
-        for p in paths {
-            let name = p.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-            let read = if ext == "zip" {
-                restore = true;
-                backup::read(&p)
-            } else if ext == "c" || ext == "h" {
+        self.open_picked(paths.into_iter().map(host::from_path).collect(), false);
+    }
+
+    /// Opens picked or dropped files and asks how to send them. A zip, or `restore`, means a restore.
+    pub fn open_picked(&mut self, picked: Vec<Picked>, restore: bool) {
+        let (mut items, mut problems, mut restore) = (Vec::new(), Vec::new(), restore);
+        for p in picked {
+            let ext = p.name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+            if ext == "c" || ext == "h" {
                 self.open_in_editor(p);
                 continue;
-            } else {
-                std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| files::read_any(&b))
-            };
+            }
+            let read = p.bytes.and_then(|b| {
+                if ext == "zip" {
+                    restore = true;
+                    backup::read(&b)
+                } else {
+                    files::read_any(&b)
+                }
+            });
             match read {
                 Ok(found) => items.extend(found),
-                Err(e) => problems.push(format!("{name}: {e}")),
+                Err(e) => problems.push(format!("{}: {e}", p.name)),
             }
         }
         if items.is_empty() {
@@ -313,22 +333,29 @@ impl App {
         self.send = Some(SendPlan { items, problems, loc, restore, decisions: None, apply_all: false });
     }
 
+    /// Takes in what file pickers delivered since the last frame.
+    fn take_picked(&mut self) {
+        let batches = std::mem::take(&mut *lock(&self.inbox));
+        for (purpose, picked) in batches {
+            match purpose {
+                Purpose::Send => self.open_picked(picked, false),
+                Purpose::Restore => self.open_picked(picked, true),
+                Purpose::Edit => picked.into_iter().for_each(|p| self.open_in_editor(p)),
+            }
+        }
+    }
+
     pub fn send_items(&mut self, items: Vec<Item>) {
         let loc = if self.settings.send_to_archive { Loc::Archive } else { Loc::Ram };
         self.send = Some(SendPlan { items, problems: Vec::new(), loc, restore: false, decisions: None, apply_all: false });
     }
 
-    fn pick_and_send(&mut self) {
-        let picked = rfd::FileDialog::new()
-            .add_filter("TI files and backups", &["8xp", "8xv", "8xl", "8xm", "8xn", "8xs", "8xy", "8xc", "8xd", "8xg", "8ci", "8ca", "8cg", "8ek", "zip"])
-            .add_filter("All files", &["*"])
-            .set_title("Send files to the calculator")
-            .pick_files();
-        if let Some(paths) = picked {
-            self.open_files(paths);
-        }
+    fn pick_and_send(&mut self, ctx: &egui::Context) {
+        let exts: Vec<&str> = host::TI_EXTS.iter().copied().chain(["zip"]).collect();
+        host::pick(&self.inbox, Purpose::Send, "Send files to the calculator", "TI files and backups", &exts, None, ctx);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn save_to_pc(&mut self, vars: Vec<Var>) {
         if vars.is_empty() {
             return;
@@ -349,14 +376,24 @@ impl App {
             (dir, None)
         };
         let label = if vars.len() == 1 { format!("Receiving {}", vars[0].name) } else { format!("Receiving {} items", vars.len()) };
-        self.dev.run(&label, move |c, ctl| device::save_items(c, ctl, vars, dir, single));
+        self.dev.run(&label, async move |c, ctl| device::save_items(c, ctl, vars, dir, single).await);
+    }
+
+    /// In a browser, saved files arrive as downloads (several at once as one zip).
+    #[cfg(target_arch = "wasm32")]
+    fn save_to_pc(&mut self, vars: Vec<Var>) {
+        if vars.is_empty() {
+            return;
+        }
+        let label = if vars.len() == 1 { format!("Receiving {}", vars[0].name) } else { format!("Receiving {} items", vars.len()) };
+        self.dev.run(&label, async move |c, ctl| device::save_items(c, ctl, vars).await);
     }
 
     fn open_var(&mut self, v: &Var) {
         let v = v.clone();
-        self.dev.run(&format!("Opening {}", v.name), move |c, ctl| {
+        self.dev.run(&format!("Opening {}", v.name), async move |c, ctl| {
             let label = format!("Opening {}", v.name);
-            let r = c.receive(&v, &mut |n, of| ctl.progress(&label, n as f32 / of.max(1) as f32))?;
+            let r = c.receive(&v, &mut |n, of| ctl.progress(&label, n as f32 / of.max(1) as f32)).await?;
             ctl.with(|s| s.opened.push((v, r)));
             Ok(())
         });
@@ -368,16 +405,16 @@ impl App {
             return;
         }
         let label = if archived { "Moving to Archive" } else { "Moving to RAM" };
-        self.dev.run(label, move |c, ctl| {
+        self.dev.run(label, async move |c, ctl| {
             let mut failed = Vec::new();
             for v in &vars {
-                match device::move_var(c, v, archived) {
+                match device::move_var(c, v, archived).await {
                     Err(e) if e.is_fatal() => return Err(e),
                     Err(e) => failed.push(format!("{}: {e}", v.name)),
                     Ok(()) => {}
                 }
             }
-            device::refresh(c, ctl)?;
+            device::refresh(c, ctl).await?;
             let n = vars.len() - failed.len();
             ctl.toast(format!("Moved {n} item{} to {}", if n == 1 { "" } else { "s" }, if archived { "Archive" } else { "RAM" }));
             if !failed.is_empty() {
@@ -388,9 +425,11 @@ impl App {
     }
 
     fn refresh(&mut self) {
-        self.dev.run("Refreshing", |c, ctl| device::read_info(c, ctl).and_then(|_| device::refresh(c, ctl)));
+        self.dev.run("Refreshing", async |c, ctl| {
+            device::read_info(c, ctl).await?;
+            device::refresh(c, ctl).await
+        });
     }
-
     fn set_up_port(&mut self, id: String) {
         if self.binding_busy {
             return;
@@ -419,18 +458,31 @@ impl eframe::App for App {
             self.dark = Some(dark);
             apply_theme(ctx, dark);
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if crate::update::take_quit() {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
+        self.take_picked();
         self.sync(ctx);
         self.refilter();
-        let modal_open = self.send.is_some() || self.rename.is_some() || self.confirm_delete.is_some();
+        let modal_open = self.send.is_some() || self.rename.is_some() || self.confirm_delete.is_some() || self.backup_rename.is_some() || self.backup_delete.is_some();
         if !modal_open && self.page != Page::Editor {
             self.keyboard(ctx);
         }
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
+        // Explorer gives paths; a browser gives the bytes.
+        let dropped: Vec<Picked> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| match (&f.path, &f.bytes) {
+                    (Some(p), _) => Some(host::from_path(p.clone())),
+                    (None, Some(b)) => Some(Picked { name: f.name.clone(), bytes: Ok(b.to_vec()), path: None }),
+                    _ => None,
+                })
+                .collect()
+        });
         if !dropped.is_empty() && !modal_open {
-            self.open_files(dropped);
+            self.open_picked(dropped, false);
         }
 
         self.title_bar(ctx);
@@ -462,6 +514,7 @@ impl eframe::App for App {
         self.send_dialog(ctx);
         self.rename_dialog(ctx);
         self.delete_dialog(ctx);
+        self.backup_dialogs(ctx);
         self.draw_toast(ctx);
     }
 }
@@ -493,7 +546,7 @@ impl App {
             self.refresh();
         }
         if ctrl_o && self.dev.connected() {
-            self.pick_and_send();
+            self.pick_and_send(ctx);
         }
         if self.page != Page::Files {
             return;
@@ -509,37 +562,11 @@ impl App {
     fn title_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("title").exact_height(TITLE_H).show_separator_line(false).frame(egui::Frame::new().fill(BG())).show(ctx, |ui| {
             let bar = ui.max_rect();
-            let drag = ui.interact(bar, Id::new("drag"), Sense::click_and_drag());
-            if drag.drag_started() {
-                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
-            }
-            let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-            if drag.double_clicked() {
-                ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
-            }
+            #[cfg(not(target_arch = "wasm32"))]
+            window_controls(ui, ctx, bar);
             let logo = Rect::from_center_size(pos2(bar.left() + 24.0, bar.center().y), vec2(18.0, 18.0));
             ui.painter().image(self.logo.id(), logo, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             ui.painter().text(pos2(bar.left() + 42.0, bar.center().y), Align2::LEFT_CENTER, "RustyTI", font(12.5), SUBTLE());
-
-            let mut x = bar.right();
-            for (glyph, label) in [(I_CLOSE, "Close"), (if maximized { I_RESTORE } else { I_MAX }, "Maximize"), (I_MIN, "Minimize")] {
-                let r = Rect::from_min_max(pos2(x - 46.0, bar.top()), pos2(x, bar.top() + 34.0));
-                x -= 46.0;
-                let resp = ui.interact(r, Id::new(label), Sense::click());
-                let close = glyph == I_CLOSE;
-                if resp.hovered() {
-                    ui.painter().rect_filled(r, 0, if close { ACCENT() } else { NAV_HOVER() });
-                }
-                icon(ui, r.center(), glyph, 10.0, if close && resp.hovered() { Color32::WHITE } else { TEXT() });
-                label_info(&resp, WidgetType::Button, label);
-                if resp.clicked() {
-                    ctx.send_viewport_cmd(match label {
-                        "Close" => ViewportCommand::Close,
-                        "Maximize" => ViewportCommand::Maximized(!maximized),
-                        _ => ViewportCommand::Minimized(true),
-                    });
-                }
-            }
 
             let w = (bar.width() - 2.0 * 160.0).clamp(160.0, 640.0);
             let sr = Rect::from_center_size(bar.center(), vec2(w, 32.0));
@@ -566,7 +593,8 @@ impl App {
         });
     }
 
-    fn nav_row(&self, ui: &mut Ui, rect: Rect, glyph: char, color: Color32, label: &str, trailing: &str, selected: bool) -> egui::Response {
+
+    fn nav_row(&self,ui: &mut Ui, rect: Rect, glyph: char, color: Color32, label: &str, trailing: &str, selected: bool) -> egui::Response {
         let resp = ui.interact(rect, Id::new(("nav", label)), Sense::click());
         let bg = if selected {
             NAV_SELECTED()
@@ -723,13 +751,32 @@ impl App {
         child.vertical_centered(|ui| {
             icon(ui, ui.cursor().min + vec2(ui.available_width() / 2.0, 24.0), I_USB, 40.0, SUBTLE());
             ui.add_space(60.0);
+            #[cfg(target_arch = "wasm32")]
+            let web = crate::web::has_webusb();
             let (title, body) = match &self.status {
+                #[cfg(target_arch = "wasm32")]
+                _ if !web => (
+                    "This browser can't use USB",
+                    "Open this page in Chrome, Edge or Opera on a computer. Firefox, Safari and phone browsers don't support WebUSB.",
+                ),
+                #[cfg(target_arch = "wasm32")]
+                Some(Status::Failed(_)) => (
+                    "Couldn't connect",
+                    "Turn the calculator on and go to the home screen. Close TI Connect CE and any other tab using it, then unplug it and plug it back in. \
+                     On Windows the calculator's USB port needs the WinUSB driver: set it up once with the RustyTI Windows app.",
+                ),
+                #[cfg(target_arch = "wasm32")]
+                Some(Status::Searching) | None => (
+                    "Connect your calculator",
+                    "Plug your TI-84 Plus CE into this computer with a USB cable, then click Connect and pick it from the list. After that it connects automatically.",
+                ),
                 Some(Status::NeedsDriver(_)) => (
                     "Set up this USB port",
                     "Windows found your calculator but has no driver for it. RustyTI can use Microsoft's built-in WinUSB driver: no download needed. \
                      Windows will ask for permission once for each USB port you use.",
                 ),
                 Some(Status::Connecting) => ("Connecting…", "Talking to the calculator."),
+                #[cfg(not(target_arch = "wasm32"))]
                 Some(Status::Failed(_)) => (
                     "Couldn't connect",
                     "Turn the calculator on, go to the home screen, and unplug it and plug it back in. If it keeps failing, see Diagnostics on the calculator info page.",
@@ -744,6 +791,10 @@ impl App {
                 ui.label(egui::RichText::new(e).font(font(12.5)).color(ACCENT()));
             }
             ui.add_space(14.0);
+            #[cfg(target_arch = "wasm32")]
+            if web && !matches!(self.status, Some(Status::Connecting)) && accent_button(ui, "Connect calculator").clicked() {
+                crate::device::pair(self.dev.state.clone());
+            }
             if let Some(Status::NeedsDriver(port)) = self.status.clone() {
                 if self.binding_busy {
                     ui.label(egui::RichText::new("Waiting for Windows… approve the permission prompt.").font(font(13.5)).color(TEXT()));
@@ -778,7 +829,7 @@ impl App {
                 self.refresh();
             }
             if tool_button_if(&mut tools, I_UPLOAD, "Send files", TEXT(), connected).clicked() {
-                self.pick_and_send();
+                self.pick_and_send(&tools.ctx().clone());
             }
             if !self.shown.is_empty() && tool_button(&mut tools, I_SELECT_ALL, "Select all", TEXT()).clicked() {
                 self.selected.extend(self.shown.iter().map(|&i| key(&self.vars[i])));
@@ -939,16 +990,22 @@ impl App {
         text_right(ui, pos2(size_r, rect.center().y), &fmt_size(v.size as u64), font(13.0), SUBTLE());
         label_info(&resp, WidgetType::Button, &format!("{}: {}, {}", files::kind_name(v.kind), v.name, if v.archived { "Archive" } else { "RAM" }));
 
-        if cb.clicked() || (resp.clicked() && mods.command) {
+        // Like Explorer: Ctrl toggles one item, Shift selects the range from the last clicked item,
+        // Ctrl+Shift adds that range to the selection.
+        if resp.clicked() && mods.shift {
+            let from = self.anchor.as_ref().and_then(|a| self.shown.iter().position(|&i| key(&self.vars[i]) == *a)).unwrap_or(pos);
+            if !mods.command {
+                self.selected.clear();
+            }
+            self.anchor.get_or_insert(k);
+            for i in from.min(pos)..=from.max(pos) {
+                self.selected.insert(key(&self.vars[self.shown[i]]));
+            }
+        } else if cb.clicked() || (resp.clicked() && mods.command) {
             if !self.selected.remove(&k) {
                 self.selected.insert(k.clone());
             }
             self.anchor = Some(k);
-        } else if resp.clicked() && mods.shift {
-            let from = self.anchor.as_ref().and_then(|a| self.shown.iter().position(|&i| key(&self.vars[i]) == *a)).unwrap_or(pos);
-            for i in from.min(pos)..=from.max(pos) {
-                self.selected.insert(key(&self.vars[self.shown[i]]));
-            }
         } else if resp.double_clicked() {
             if can_open(v.kind) { self.open_var(&v) } else { self.save_to_pc(vec![v.clone()]) }
         } else if resp.clicked() {
@@ -1037,6 +1094,37 @@ impl App {
         let conflict = plan.decisions.as_ref().and_then(|d| (0..plan.items.len()).find(|&i| d[i].is_none() && exists(&self.vars, &plan.items[i]).is_some()));
         let modal = egui::Modal::new(Id::new("send")).show(ctx, |ui| {
             ui.set_width(440.0);
+            if let (Some(i), true) = (conflict, plan.restore) {
+                // Restores list every clash at once, skipping them unless asked to replace.
+                let clashes: Vec<usize> = (i..plan.items.len()).filter(|&j| exists(&self.vars, &plan.items[j]).is_some()).collect();
+                let n = clashes.len();
+                modal_title(ui, &format!("{n} item{} already on the calculator", if n == 1 { " is" } else { "s are" }));
+                subtle(ui, "Skip keeps the calculator's copies. Replace overwrites them with the ones from the backup.");
+                ui.add_space(6.0);
+                egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                    for &j in &clashes {
+                        let it = &plan.items[j];
+                        ui.horizontal(|ui| {
+                            let (glyph, color) = kind_icon(it.kind());
+                            ui.label(egui::RichText::new(glyph.to_string()).font(icon_font(14.0)).color(color));
+                            ui.label(egui::RichText::new(it.name()).font(font(13.5)).color(TEXT()));
+                            ui.label(egui::RichText::new(files::kind_name(it.kind())).font(font(12.5)).color(SUBTLE()));
+                        });
+                    }
+                });
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    let skip = accent_button(ui, &format!("Skip {}", if n == 1 { "it" } else { "them" })).clicked() || ui.input(|i| i.key_pressed(Key::Enter));
+                    let replace = button(ui, &format!("Replace {}", if n == 1 { "it" } else { "them" })).clicked();
+                    close = button(ui, "Cancel restore").clicked();
+                    if let (true, Some(d)) = (skip || replace, plan.decisions.as_mut()) {
+                        for &j in &clashes {
+                            d[j] = Some(replace);
+                        }
+                    }
+                });
+                return;
+            }
             if let Some(i) = conflict {
                 let it = &plan.items[i];
                 let remaining = (i..plan.items.len()).filter(|&j| exists(&self.vars, &plan.items[j]).is_some()).count();
@@ -1127,7 +1215,7 @@ impl App {
                 return self.toast("Nothing to send: every item was skipped");
             }
             let label = format!("Sending {} item{}", out.len(), if out.len() == 1 { "" } else { "s" });
-            self.dev.run(&label, move |c, ctl| device::send_items(c, ctl, out));
+            self.dev.run(&label, async move |c, ctl| device::send_items(c, ctl, out).await);
         }
     }
 
@@ -1161,9 +1249,9 @@ impl App {
         }
         if go {
             let (v, name) = (v.clone(), name.clone());
-            self.dev.run(&format!("Renaming {}", v.name), move |c, ctl| {
-                c.rename(&v, &name)?;
-                device::refresh(c, ctl)?;
+            self.dev.run(&format!("Renaming {}", v.name), async move |c, ctl| {
+                c.rename(&v, &name).await?;
+                device::refresh(c, ctl).await?;
                 ctl.toast(format!("Renamed {} to {name}", v.name));
                 Ok(())
             });
@@ -1189,16 +1277,16 @@ impl App {
         });
         if go {
             let vars = vars.clone();
-            self.dev.run("Deleting", move |c, ctl| {
+            self.dev.run("Deleting", async move |c, ctl| {
                 let mut failed = Vec::new();
                 for v in &vars {
-                    match c.delete(v) {
+                    match c.delete(v).await {
                         Err(e) if e.is_fatal() => return Err(e),
                         Err(e) => failed.push(format!("{}: {e}", v.name)),
                         Ok(()) => {}
                     }
                 }
-                device::refresh(c, ctl)?;
+                device::refresh(c, ctl).await?;
                 let n = vars.len() - failed.len();
                 ctl.toast(format!("Deleted {n} item{}", if n == 1 { "" } else { "s" }));
                 if !failed.is_empty() {
@@ -1230,5 +1318,37 @@ impl App {
         p.rect(rect, 8, CARD(), Stroke::new(1.0_f32, BORDER()), StrokeKind::Inside);
         p.galley(rect.min + vec2(16.0, 10.0), galley, TEXT());
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
+    }
+}
+
+/// Dragging, double-click to maximize, and the minimize/maximize/close buttons of the borderless window.
+#[cfg(not(target_arch = "wasm32"))]
+fn window_controls(ui: &mut Ui, ctx: &egui::Context, bar: Rect) {
+    let drag = ui.interact(bar, Id::new("drag"), Sense::click_and_drag());
+    if drag.drag_started() {
+        ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+    }
+    let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+    if drag.double_clicked() {
+        ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized));
+    }
+    let mut x = bar.right();
+    for (glyph, label) in [(I_CLOSE, "Close"), (if maximized { I_RESTORE } else { I_MAX }, "Maximize"), (I_MIN, "Minimize")] {
+        let r = Rect::from_min_max(pos2(x - 46.0, bar.top()), pos2(x, bar.top() + 34.0));
+        x -= 46.0;
+        let resp = ui.interact(r, Id::new(label), Sense::click());
+        let close = glyph == I_CLOSE;
+        if resp.hovered() {
+            ui.painter().rect_filled(r, 0, if close { ACCENT() } else { NAV_HOVER() });
+        }
+        icon(ui, r.center(), glyph, 10.0, if close && resp.hovered() { Color32::WHITE } else { TEXT() });
+        label_info(&resp, WidgetType::Button, label);
+        if resp.clicked() {
+            ctx.send_viewport_cmd(match label {
+                "Close" => ViewportCommand::Close,
+                "Maximize" => ViewportCommand::Maximized(!maximized),
+                _ => ViewportCommand::Minimized(true),
+            });
+        }
     }
 }

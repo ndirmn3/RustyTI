@@ -70,6 +70,7 @@ impl App {
             if tool_button_if(t, I_SAVE, "Save PNG", TEXT(), have).clicked() {
                 app.save_screen();
             }
+            #[cfg(not(target_arch = "wasm32"))]
             if tool_button_if(t, I_COPY, "Copy", TEXT(), have).clicked() {
                 app.copy_screen();
             }
@@ -101,14 +102,17 @@ impl App {
         let Some((_, _, rgba)) = &self.screen else { return };
         let bytes = png_bytes(rgba);
         let name = format!("{} {}.png", self.info.as_ref().map_or("TI-84 Plus CE".into(), |i| i.model.clone()), backup::stamp());
-        let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("PNG image", &["png"]).save_file() else { return };
-        let msg = match bytes.and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
-            Ok(()) => format!("Saved {}", path.display()),
-            Err(e) => format!("Couldn't save the picture: {e}"),
-        };
-        self.toast(msg);
+        match bytes {
+            Ok(b) => {
+                if let Some(msg) = crate::host::save(&name, "PNG image", "png", &b) {
+                    self.toast(msg);
+                }
+            }
+            Err(e) => self.toast(format!("Couldn't save the picture: {e}")),
+        }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn copy_screen(&mut self) {
         let Some((_, _, rgba)) = &self.screen else { return };
         let data = arboard::ImageData { width: SCREEN_W, height: SCREEN_H, bytes: std::borrow::Cow::Borrowed(rgba) };
@@ -120,23 +124,66 @@ impl App {
         PathBuf::from(&self.settings.backup_dir)
     }
 
+    fn pick_restore(&mut self, ctx: &eframe::egui::Context) {
+        let exts: Vec<&str> = ["zip"].into_iter().chain(crate::host::TI_EXTS.iter().copied()).collect();
+        let start = if cfg!(target_arch = "wasm32") { None } else { Some(self.backup_dir()) };
+        crate::host::pick(&self.inbox, crate::host::Purpose::Restore, "Restore from a backup", "Backups and TI files", &exts, start, ctx);
+    }
+
+    /// In a browser there's no backup folder: a backup downloads, and restoring takes the zip back.
+    #[cfg(target_arch = "wasm32")]
     pub fn backup_page(&mut self, ui: &mut Ui) {
         let connected = self.status == Some(Status::Connected);
         let idle = self.busy.is_none();
+        let body = self.toolbar(ui, &["Backup & restore"], |_, _| {});
+        if self.not_connected(ui, body) {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let col = Rect::from_center_size(pos2(body.center().x, body.top() + 190.0), vec2(body.width().min(760.0) - 48.0, 320.0));
+        let gap = 16.0;
+        let w = (col.width() - gap) / 2.0;
+        let cards = [
+            (Rect::from_min_size(col.min, vec2(w, 230.0)), I_BACKUP, "Back up", "Saves every program, app, list and variable into one zip file of standard TI files, downloaded to this computer. Any TI tool can open it.", "Back up and download"),
+            (Rect::from_min_size(col.min + vec2(w + gap, 0.0), vec2(w, 230.0)), I_UPLOAD, "Restore", "Sends the files in a backup zip, or loose .8x* files, back to the calculator, each to RAM or Archive where it was. You'll see anything already on the calculator first.", "Choose a backup…"),
+        ];
+        for (i, (r, glyph, title, desc, action)) in cards.into_iter().enumerate() {
+            ui.painter().rect(r, 8, CARD(), Stroke::new(1.0_f32, BORDER()), eframe::egui::StrokeKind::Inside);
+            let mut c = ui.new_child(UiBuilder::new().max_rect(r.shrink(20.0)));
+            c.horizontal(|ui| {
+                ui.label(eframe::egui::RichText::new(glyph.to_string()).font(icon_font(20.0)).color(ACCENT()));
+                ui.add_space(4.0);
+                ui.label(eframe::egui::RichText::new(title).font(semibold(17.0)).color(TEXT()));
+            });
+            c.add_space(10.0);
+            c.add(eframe::egui::Label::new(eframe::egui::RichText::new(desc).font(font(13.5)).color(SUBTLE())).wrap());
+            c.add_space(18.0);
+            let clicked = if connected && idle { accent_button(&mut c, action).clicked() } else { button_if(&mut c, action, false).clicked() };
+            if clicked {
+                if i == 0 {
+                    self.dev.run("Backing up", async |c, ctl| backup::run(c, ctl).await);
+                } else {
+                    self.pick_restore(&ctx);
+                }
+            }
+        }
+        let note = Rect::from_min_size(pos2(col.left(), col.top() + 250.0), vec2(col.width(), 38.0));
+        banner(ui, note, false, "You can also drop a backup zip or TI files anywhere on this page to restore or send them.");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn backup_page(&mut self, ui: &mut Ui) {
+        let connected = self.status == Some(Status::Connected);
+        let idle = self.busy.is_none();
+        let ctx = ui.ctx().clone();
         let body = self.toolbar(ui, &["Backup & restore"], |app, t| {
             if tool_button_if(t, I_BACKUP, "Back up now", TEXT(), connected && idle).clicked() {
                 let dir = app.backup_dir();
-                app.dev.run("Backing up", move |c, ctl| backup::run(c, ctl, dir));
+                app.dev.run("Backing up", async move |c, ctl| backup::run(c, ctl, dir).await);
                 app.backups = None;
             }
             if tool_button_if(t, I_UPLOAD, "Restore from file", TEXT(), connected).clicked() {
-                let picked = rfd::FileDialog::new()
-                    .add_filter("Backups and TI files", &["zip", "8xp", "8xv", "8xl", "8xm", "8xn", "8xs", "8xy", "8xc", "8xd", "8xg", "8ci", "8ca", "8cg", "8ek"])
-                    .set_directory(app.backup_dir())
-                    .pick_files();
-                if let Some(p) = picked {
-                    app.open_files(p);
-                }
+                app.pick_restore(&ctx);
             }
             if tool_button(t, I_FOLDER, "Open folder", TEXT()).clicked() {
                 let _ = std::fs::create_dir_all(app.backup_dir());
@@ -164,17 +211,35 @@ impl App {
             ui.painter().text(list_r.center() - vec2(0.0, 40.0), Align2::CENTER_CENTER, msg, font(14.0), SUBTLE());
             return;
         }
-        let mut restore = None;
+        let (mut restore, mut rename, mut delete) = (None, None, None);
         let mut rubber = std::mem::take(&mut self.rubber_page);
         rubber.scroll(ui, list_r, "backups", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for (path, size, _) in &backups {
-                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H + 8.0), Sense::hover());
+                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H + 8.0), Sense::click());
                 if resp.hovered() {
                     ui.painter().rect_filled(rect.shrink2(vec2(6.0, 1.0)), 4, ROW_HOVER());
                 }
                 icon(ui, pos2(rect.left() + 28.0, rect.center().y), I_BACKUP, 16.0, AMBER());
                 let name = path.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
+                resp.context_menu(|ui| {
+                    if ui.button("Restore").clicked() {
+                        restore = Some(path.clone());
+                        ui.close_menu();
+                    }
+                    if ui.button("Rename").clicked() {
+                        rename = Some((path.clone(), name.clone()));
+                        ui.close_menu();
+                    }
+                    if ui.button("Show in folder").clicked() {
+                        crate::win::reveal(&path.to_string_lossy());
+                        ui.close_menu();
+                    }
+                    if ui.button("Delete").clicked() {
+                        delete = Some(path.clone());
+                        ui.close_menu();
+                    }
+                });
                 text_fit(ui, pos2(rect.left() + 52.0, rect.center().y), &name, font(14.0), TEXT(), rect.width() - 380.0);
                 text_right(ui, pos2(rect.right() - 250.0, rect.center().y), &fmt_size(*size), font(13.0), SUBTLE());
                 let ctrl = Rect::from_min_max(pos2(rect.right() - 236.0, rect.top()), pos2(rect.right() - 16.0, rect.bottom()));
@@ -189,7 +254,77 @@ impl App {
         });
         self.rubber_page = rubber;
         if let Some(p) = restore {
-            self.open_files(vec![p]);
+            self.open_picked(vec![crate::host::from_path(p)], true);
+        }
+        self.backup_rename = rename.or(self.backup_rename.take());
+        self.backup_delete = delete.or(self.backup_delete.take());
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn backup_dialogs(&mut self, _ctx: &eframe::egui::Context) {}
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn backup_dialogs(&mut self, ctx: &eframe::egui::Context) {
+        use eframe::egui::{Id, Key, Modal, TextEdit};
+        if let Some((path, name)) = &mut self.backup_rename {
+            let trimmed = name.trim().to_string();
+            let target = path.with_file_name(format!("{trimmed}.zip"));
+            let check = if trimmed.is_empty() {
+                Err("Type a name")
+            } else if trimmed.chars().any(|c| r#"\/:*?"<>|"#.contains(c)) {
+                Err(r#"A name can't contain \ / : * ? " < > |"#)
+            } else if target != *path && target.exists() {
+                Err("A backup with that name already exists")
+            } else {
+                Ok(())
+            };
+            let (mut go, mut close) = (false, false);
+            let modal = Modal::new(Id::new("backup-rename")).show(ctx, |ui| {
+                ui.set_width(380.0);
+                modal_title(ui, "Rename backup");
+                ui.add(TextEdit::singleline(name).font(font(14.0)).desired_width(f32::INFINITY)).request_focus();
+                if let Err(e) = check {
+                    ui.label(eframe::egui::RichText::new(e).font(font(12.5)).color(ACCENT()));
+                }
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    go = (accent_button(ui, "Rename").clicked() || ui.input(|i| i.key_pressed(Key::Enter))) && check.is_ok();
+                    close = button(ui, "Cancel").clicked();
+                });
+            });
+            if go && target != *path {
+                let msg = match std::fs::rename(&*path, &target) {
+                    Ok(()) => format!("Renamed to {trimmed}"),
+                    Err(e) => format!("Couldn't rename the backup: {e}"),
+                };
+                self.toast(msg);
+                self.backups = None;
+            }
+            if go || close || modal.should_close() {
+                self.backup_rename = None;
+            }
+        }
+        if let Some(path) = self.backup_delete.clone() {
+            let name = path.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
+            let (mut go, mut close) = (false, false);
+            let modal = Modal::new(Id::new("backup-delete")).show(ctx, |ui| {
+                ui.set_width(380.0);
+                modal_title(ui, &format!("Delete {name}?"));
+                subtle(ui, "The backup goes to the Recycle Bin, so you can still get it back from there.");
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    go = accent_button(ui, "Delete").clicked();
+                    close = button(ui, "Cancel").clicked();
+                });
+            });
+            if go {
+                let ok = crate::win::recycle(&path);
+                self.toast(if ok { format!("Moved {name} to the Recycle Bin") } else { format!("Couldn't delete {name}") });
+                self.backups = None;
+            }
+            if go || close || modal.should_close() {
+                self.backup_delete = None;
+            }
         }
     }
 
@@ -257,7 +392,7 @@ impl App {
                 _ => "No TI-84 Plus CE family calculator found on USB".into(),
             };
             info_row(ui, "Connection", &state);
-            if ports.is_empty() {
+            if ports.is_empty() && cfg!(not(target_arch = "wasm32")) {
                 info_row(ui, "USB ports", "None seen by Windows");
             }
             for p in &ports {
@@ -284,13 +419,23 @@ impl App {
                 info_row(ui, if i == 0 { "Recent events" } else { "" }, line);
             }
             heading(ui, "Troubleshooting");
-            for tip in [
+            #[cfg(not(target_arch = "wasm32"))]
+            let tips = [
                 "Use a data USB cable: some charging cables don't carry data.",
                 "Turn the calculator on and leave it on the home screen while transferring.",
                 "If it shows \"Needs one-time USB setup\", set up the port once. Each USB port on the PC needs it once.",
                 "Close TI Connect CE or other link software: only one program can talk to the calculator at a time.",
                 "Unplug and replug the calculator if it stops responding.",
-            ] {
+            ];
+            #[cfg(target_arch = "wasm32")]
+            let tips = [
+                "Use Chrome, Edge or Opera on a computer: other browsers can't use USB.",
+                "Use a data USB cable: some charging cables don't carry data.",
+                "On Windows the calculator's USB port needs the WinUSB driver. Set it up once with the RustyTI Windows app, or with Zadig.",
+                "Close TI Connect CE and other tabs using the calculator: only one program can talk to it at a time.",
+                "Unplug and replug the calculator if it stops responding, then click Connect again.",
+            ];
+            for tip in tips {
                 ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.add_space(16.0);
@@ -337,7 +482,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut set = self.settings.clone();
 
-            setting_row(ui, I_THEME, "Appearance", "System follows your Windows light or dark mode", 300.0, |ui| {
+            setting_row(ui, I_THEME, "Appearance", if cfg!(target_arch = "wasm32") { "System follows your device's light or dark mode" } else { "System follows your Windows light or dark mode" }, 300.0, |ui| {
                 if let Some(t) = segmented(ui, "theme", &[(Theme::System, "System"), (Theme::Light, "Light"), (Theme::Dark, "Dark")], set.theme) {
                     set.theme = t;
                 }
@@ -352,6 +497,42 @@ impl App {
                     set.zoom = z;
                 }
             });
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::desktop_settings(ui, &mut set, &ctx);
+            let exts: &[&str] = if cfg!(target_arch = "wasm32") { &["8xp"] } else { &["8xp", "c", "h"] };
+            let what = if cfg!(target_arch = "wasm32") { "Open a TI-BASIC program (.8xp) or start a new one" } else { "Open a TI-BASIC program (.8xp), C source (.c, .h) or start a new program" };
+            setting_row(ui, I_OPEN, "Open a file", what, 250.0, |ui| {
+                if button(ui, "New program").clicked() {
+                    self.editor = Some(super::editor::Editor::new_basic());
+                    self.page = Page::Editor;
+                }
+                if button(ui, "Open…").clicked() {
+                    crate::host::pick(&self.inbox, crate::host::Purpose::Edit, "Open a program", "Programs", exts, None, &ctx);
+                }
+            });
+            let about = format!("Version {} · MIT License · not affiliated with Texas Instruments", env!("CARGO_PKG_VERSION"));
+            setting_row(ui, I_INFO, "About RustyTI", &about, 200.0, |ui| {
+                #[cfg(not(target_arch = "wasm32"))]
+                if button(ui, "Data folder").clicked() {
+                    let _ = std::fs::create_dir_all(crate::data_dir());
+                    crate::win::open(&crate::data_dir().to_string_lossy());
+                }
+                #[cfg(target_arch = "wasm32")]
+                if button(ui, "Get the Windows app").clicked() {
+                    crate::win::open("https://github.com/ndirmn3/RustyTI/releases");
+                }
+            });
+            if set != self.settings {
+                self.settings = set;
+                self.save_settings();
+            }
+        });
+        self.rubber_page = rubber;
+    }
+
+    /// Updates, the backup folder and CEdev only exist in the Windows app.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn desktop_settings(ui: &mut Ui, set: &mut crate::settings::Settings, ctx: &eframe::egui::Context) {
             let status = crate::update::status();
             let desc = if status.is_empty() { format!("RustyTI v{} · checks GitHub at most once a day", crate::update::VERSION) } else { status };
             let busy = crate::update::busy();
@@ -361,13 +542,13 @@ impl App {
                 match crate::update::available() {
                     Some(tag) => {
                         if button_if(ui, &format!("Update to {tag}"), !busy).clicked() {
-                            crate::update::install(&ctx);
+                            crate::update::install(ctx);
                         }
                     }
                     None => {
                         if button_if(ui, "Check for updates", !busy).clicked() {
                             set.last_update_check = crate::update::now();
-                            crate::update::check(&ctx);
+                            crate::update::check(ctx);
                         }
                     }
                 }
@@ -398,34 +579,15 @@ impl App {
                     }
                 }
             });
-            setting_row(ui, I_OPEN, "Open a file", "Open a TI-BASIC program (.8xp), C source (.c, .h) or start a new program", 250.0, |ui| {
-                if button(ui, "New program").clicked() {
-                    self.editor = Some(super::editor::Editor::new_basic());
-                    self.page = Page::Editor;
-                }
-                if button(ui, "Open…").clicked() {
-                    if let Some(p) = rfd::FileDialog::new().add_filter("Programs and C source", &["8xp", "c", "h"]).pick_file() {
-                        self.open_in_editor(p);
-                    }
-                }
-            });
-            setting_row(ui, I_INFO, "About RustyTI", &format!("Version {} · MIT License · not affiliated with Texas Instruments", crate::update::VERSION), 200.0, |ui| {
-                if button(ui, "Data folder").clicked() {
-                    let _ = std::fs::create_dir_all(crate::data_dir());
-                    crate::win::open(&crate::data_dir().to_string_lossy());
-                }
-            });
-            if set != self.settings {
-                self.settings = set;
-                self.save_settings();
-            }
-        });
-        self.rubber_page = rubber;
     }
 
-    pub fn open_in_editor(&mut self, p: PathBuf) {
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-        let r = if ext == "c" || ext == "h" { super::editor::Editor::open_c(&p) } else { super::editor::Editor::open_8xp(&p) };
+    pub fn open_in_editor(&mut self, p: crate::host::Picked) {
+        let ext = p.name.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
+        let r = match (ext.as_str(), &p.path) {
+            ("c" | "h", Some(path)) => super::editor::Editor::open_c(path),
+            ("c" | "h", None) => Err("C programs can only be edited and built in the Windows app".to_string()),
+            _ => p.bytes.and_then(|b| super::editor::Editor::open_8xp(&b)),
+        };
         match r {
             Ok(e) => {
                 self.editor = Some(e);

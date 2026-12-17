@@ -1,20 +1,29 @@
 [package]
 name = "rustyti"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
-description = "Manage a TI-84 Plus CE family calculator over USB on Windows"
+description = "Manage a TI-84 Plus CE family calculator over USB on Windows and in the browser"
 license = "MIT"
 
 [dependencies]
 eframe = "=0.31.1"
-raw-window-handle = "0.6"
 nusb = "0.2"
 rfd = "0.15"
-arboard = { version = "3", default-features = false, features = ["image-data"] }
 png = "0.17"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+web-time = "1"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "Storage", "Blob", "BlobPropertyBag", "Url", "MediaQueryList", "Navigator"] }
+
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+arboard = { version = "3", default-features = false, features = ["image-data"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Devices_DeviceAndDriverInstallation",
