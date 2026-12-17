@@ -990,27 +990,11 @@ impl App {
         text_right(ui, pos2(size_r, rect.center().y), &fmt_size(v.size as u64), font(13.0), SUBTLE());
         label_info(&resp, WidgetType::Button, &format!("{}: {}, {}", files::kind_name(v.kind), v.name, if v.archived { "Archive" } else { "RAM" }));
 
-        // Like Explorer: Ctrl toggles one item, Shift selects the range from the last clicked item,
-        // Ctrl+Shift adds that range to the selection.
-        if resp.clicked() && mods.shift {
-            let from = self.anchor.as_ref().and_then(|a| self.shown.iter().position(|&i| key(&self.vars[i]) == *a)).unwrap_or(pos);
-            if !mods.command {
-                self.selected.clear();
-            }
-            self.anchor.get_or_insert(k);
-            for i in from.min(pos)..=from.max(pos) {
-                self.selected.insert(key(&self.vars[self.shown[i]]));
-            }
-        } else if cb.clicked() || (resp.clicked() && mods.command) {
-            if !self.selected.remove(&k) {
-                self.selected.insert(k.clone());
-            }
-            self.anchor = Some(k);
-        } else if resp.double_clicked() {
+        if resp.double_clicked() && !mods.shift && !mods.command {
             if can_open(v.kind) { self.open_var(&v) } else { self.save_to_pc(vec![v.clone()]) }
-        } else if resp.clicked() {
-            self.selected = HashSet::from([k.clone()]);
-            self.anchor = Some(k);
+        } else if resp.clicked() || cb.clicked() {
+            let keys: Vec<Key2> = self.shown.iter().map(|&i| key(&self.vars[i])).collect();
+            click_select(&mut self.selected, &mut self.anchor, &keys, pos, mods, cb.clicked());
         }
         resp.context_menu(|ui| {
             let targets = if selected && self.selected.len() > 1 { self.selected_vars() } else { vec![v.clone()] };
@@ -1350,5 +1334,70 @@ fn window_controls(ui: &mut Ui, ctx: &egui::Context, bar: Rect) {
                 _ => ViewportCommand::Minimized(true),
             });
         }
+    }
+}
+/// Explorer-style selection for a click on row `pos` of `shown`. Ctrl toggles one item, Shift selects the
+/// range from the last clicked item, Ctrl+Shift adds that range. A plain click on a row's checkbox toggles it;
+/// a plain click on the row itself selects only that row.
+fn click_select<K: Clone + Eq + std::hash::Hash>(selected: &mut HashSet<K>, anchor: &mut Option<K>, shown: &[K], pos: usize, mods: Modifiers, checkbox: bool) {
+    let k = shown[pos].clone();
+    if mods.shift {
+        let from = anchor.as_ref().and_then(|a| shown.iter().position(|s| s == a)).unwrap_or(pos);
+        if !mods.command {
+            selected.clear();
+        }
+        anchor.get_or_insert(k);
+        selected.extend(shown[from.min(pos)..=from.max(pos)].iter().cloned());
+    } else if mods.command || checkbox {
+        if !selected.remove(&k) {
+            selected.insert(k.clone());
+        }
+        *anchor = Some(k);
+    } else {
+        *selected = HashSet::from([k.clone()]);
+        *anchor = Some(k);
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::click_select;
+    use eframe::egui::Modifiers;
+    use std::collections::HashSet;
+
+    const PLAIN: Modifiers = Modifiers::NONE;
+    const CTRL: Modifiers = Modifiers::COMMAND;
+    const SHIFT: Modifiers = Modifiers::SHIFT;
+
+    fn run(clicks: &[(usize, Modifiers, bool)]) -> Vec<usize> {
+        let shown: Vec<usize> = (0..10).collect();
+        let (mut sel, mut anchor) = (HashSet::new(), None);
+        for &(pos, mods, cb) in clicks {
+            click_select(&mut sel, &mut anchor, &shown, pos, mods, cb);
+        }
+        let mut v: Vec<usize> = sel.into_iter().collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn rows_and_checkboxes_follow_ctrl_and_shift() {
+        for cb in [false, true] {
+            // Ctrl picks separate items and toggles them off again.
+            assert_eq!(run(&[(1, CTRL, cb), (4, CTRL, cb), (7, CTRL, cb)]), [1, 4, 7]);
+            assert_eq!(run(&[(1, CTRL, cb), (4, CTRL, cb), (1, CTRL, cb)]), [4]);
+            // Shift picks the range from the last clicked item, in either direction.
+            assert_eq!(run(&[(2, PLAIN, cb), (5, SHIFT, cb)]), [2, 3, 4, 5]);
+            assert_eq!(run(&[(6, PLAIN, cb), (3, SHIFT, cb)]), [3, 4, 5, 6]);
+            // Shift again moves the range end and keeps the same start.
+            assert_eq!(run(&[(2, PLAIN, cb), (5, SHIFT, cb), (0, SHIFT, cb)]), [0, 1, 2]);
+            // Ctrl+Shift adds a range to separate picks.
+            assert_eq!(run(&[(0, CTRL, cb), (5, CTRL, cb), (8, CTRL | SHIFT, cb)]), [0, 5, 6, 7, 8]);
+            // Shift with nothing clicked yet selects just that item.
+            assert_eq!(run(&[(3, SHIFT, cb)]), [3]);
+        }
+        // A plain checkbox click adds; a plain row click replaces.
+        assert_eq!(run(&[(1, PLAIN, true), (4, PLAIN, true)]), [1, 4]);
+        assert_eq!(run(&[(1, PLAIN, true), (4, PLAIN, false)]), [4]);
     }
 }

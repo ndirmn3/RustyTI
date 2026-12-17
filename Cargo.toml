@@ -1,6 +1,6 @@
 [package]
 name = "rustyti"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Manage a TI-84 Plus CE family calculator over USB on Windows and in the browser"
 license = "MIT"
