@@ -1,0 +1,809 @@
+01	►DMS	>DMS
+02	►Dec	>Dec
+03	►Frac	>Frac
+04	→	->
+05	Boxplot
+06	[
+07	]
+08	{
+09	}
+0A	ʳ	^^r
+0B	°	^^o
+0C	⁻¹	^^-1	ˉ¹
+0D	²	^^2
+0E	ᵀ	^^T
+0F	³	^^3
+10	(
+11	)
+12	round(
+13	pxl-Test(
+14	augment(
+15	rowSwap(
+16	row+(
+17	*row(
+18	*row+(
+19	max(
+1A	min(
+1B	R►Pr(	R>Pr(
+1C	R►Pθ(	R>Ptheta(	R►Ptheta(	R>Pθ(
+1D	P►Rx(	P>Rx(
+1E	P►Ry(	P>Ry(
+1F	median(
+20	randM(
+21	mean(
+22	solve(
+23	seq(
+24	fnInt(
+25	nDeriv(
+27	fMin(
+28	fMax(
+29	 
+2A	"	“	”
+2B	,
+2C	𝑖	[i]
+2D	!
+2E	CubicReg 
+2F	QuartReg 
+30	0
+31	1
+32	2
+33	3
+34	4
+35	5
+36	6
+37	7
+38	8
+39	9
+3A	.
+3B	ᴇ	|E
+3C	 or 
+3D	 xor 
+3E	:
+3F	\n
+40	 and 
+41	A
+42	B
+43	C
+44	D
+45	E
+46	F
+47	G
+48	H
+49	I
+4A	J
+4B	K
+4C	L
+4D	M
+4E	N
+4F	O
+50	P
+51	Q
+52	R
+53	S
+54	T
+55	U
+56	V
+57	W
+58	X
+59	Y
+5A	Z
+5B	θ	theta
+5C00	[A]
+5C01	[B]
+5C02	[C]
+5C03	[D]
+5C04	[E]
+5C05	[F]
+5C06	[G]
+5C07	[H]
+5C08	[I]
+5C09	[J]
+5D00	L₁	L1
+5D01	L₂	L2
+5D02	L₃	L3
+5D03	L₄	L4
+5D04	L₅	L5
+5D05	L₆	L6
+5E10	Y₁	{Y1}
+5E11	Y₂	{Y2}
+5E12	Y₃	{Y3}
+5E13	Y₄	{Y4}
+5E14	Y₅	{Y5}
+5E15	Y₆	{Y6}
+5E16	Y₇	{Y7}
+5E17	Y₈	{Y8}
+5E18	Y₉	{Y9}
+5E19	Y₀	{Y0}
+5E20	X₁ᴛ	{X1T}
+5E21	Y₁ᴛ	{Y1T}
+5E22	X₂ᴛ	{X2T}
+5E23	Y₂ᴛ	{Y2T}
+5E24	X₃ᴛ	{X3T}
+5E25	Y₃ᴛ	{Y3T}
+5E26	X₄ᴛ	{X4T}
+5E27	Y₄ᴛ	{Y4T}
+5E28	X₅ᴛ	{X5T}
+5E29	Y₅ᴛ	{Y5T}
+5E2A	X₆ᴛ	{X6T}
+5E2B	Y₆ᴛ	{Y6T}
+5E40	r₁	{r1}
+5E41	r₂	{r2}
+5E42	r₃	{r3}
+5E43	r₄	{r4}
+5E44	r₅	{r5}
+5E45	r₆	{r6}
+5E80	u	|u
+5E81	v	|v
+5E82	w	|w
+5F	prgm
+6000	Pic1
+6001	Pic2
+6002	Pic3
+6003	Pic4
+6004	Pic5
+6005	Pic6
+6006	Pic7
+6007	Pic8
+6008	Pic9
+6009	Pic0
+6100	GDB1
+6101	GDB2
+6102	GDB3
+6103	GDB4
+6104	GDB5
+6105	GDB6
+6106	GDB7
+6107	GDB8
+6108	GDB9
+6109	GDB0
+6201	RegEQ	[RegEQ]
+6202	n	[n]
+6203	x̄	[xhat]	ẋ
+6204	Σx	[Sigmax]
+6205	Σx²	[Sigmax^2]	Σx^2	sigmax²
+6206	Sx	[Sx]
+6207	σx	[sigmax]
+6208	minX	[minX]
+6209	maxX	[maxX]
+620A	minY	[minY]
+620B	maxY	[maxY]
+620C	ȳ	[yhat]
+620D	Σy	[Sigmay]
+620E	Σy²	[Sigmay^2]	Σy^2	sigmay²
+620F	Sy	[Sy]
+6210	σy	[sigmay]
+6211	Σxy	[Sigmaxy]
+6212	r	[r]
+6213	Med	[Med]
+6214	Q₁	[Q1]	[Q₁]
+6215	Q₃	[Q3]	[Q₃]
+6216	a	[|a]
+6217	b	[|b]
+6218	c	[|c]
+6219	d	[|d]
+621A	e	[|e]
+621B	x₁	[x1]
+621C	x₂	[x2]
+621D	x₃	[x3]
+621E	y₁	[y1]
+621F	y₂	[y2]
+6220	y₃	[y3]
+6221	𝑛	[recursiven]	[𝒏]
+6222	p	[p]
+6223	z	[z]
+6224	t	[t]
+6225	χ²	[chi^2]	χ^2	chi²
+6226	𝙵	[|F]
+6227	df	[df]
+6228	p̂	[phat]	[p̂]	[ṗ]
+6229	p̂₁	[phat1]	p̂1	ṗ₁	ṗ1	phat₁
+622A	p̂₂	[phat2]	p̂2	ṗ₂	ṗ2	phat₂
+622B	x̄₁	[xhat1]	ẋ₁	ẋ1	xhat₁
+622C	Sx₁	[Sx1]
+622D	n₁	[n1]
+622E	x̄₂	[xhat2]	x̄2	ẋ₂	ẋ2	xhat₂
+622F	Sx₂	[Sx2]
+6230	n₂	[n2]
+6231	Sxp	[Sxp]
+6232	lower	[lower]
+6233	upper	[upper]
+6234	s	[s]
+6235	r²	[r^2]
+6236	R²	[R^2]
+6237	df	[factordf]
+6238	SS	[factorSS]
+6239	MS	[factorMS]
+623A	df	[errordf]
+623B	SS	[errorSS]
+623C	MS	[errorMS]
+6300	ZXscl
+6301	ZYscl
+6302	Xscl
+6303	Yscl
+6304	u(𝑛Min)	u(nMin)	u(𝒏Min)
+6305	v(𝑛Min)	v(nMin)	v(𝒏Min)
+6306	U𝑛-₁	Un-1	U𝒏-₁	Un-₁
+6307	V𝑛-₁	Vn-1	V𝒏-₁	Vn-₁
+6308	Zu(𝑛Min)	Zu(nMin)	Zu(𝒏Min)	Zu(nmin)
+6309	Zv(𝑛Min)	Zv(nMin)	Zv(𝒏Min)	Zv(nmin)
+630A	Xmin
+630B	Xmax
+630C	Ymin
+630D	Ymax
+630E	Tmin
+630F	Tmax
+6310	θmin	thetaMin
+6311	θmax	thetaMax
+6312	ZXmin
+6313	ZXmax
+6314	ZYmin
+6315	ZYmax
+6316	Zθmin	Zthetamin
+6317	Zθmax	Zthetamax
+6318	ZTmin
+6319	ZTmax
+631A	TblStart
+631B	PlotStart
+631C	ZPlotStart
+631D	𝑛Max	nMax	𝒏Max
+631E	Z𝑛Max	ZnMax	Z𝒏Max
+631F	𝑛Min	nMin	𝒏Min
+6320	Z𝑛Min	ZnMin	Z𝒏Min
+6321	ΔTbl	DeltaTbl	∆Tbl
+6322	Tstep
+6323	θstep	thetastep
+6324	ZTstep
+6325	Zθstep	Zthetastep
+6326	ΔX	DeltaX	∆X
+6327	ΔY	DeltaY	∆Y
+6328	XFact
+6329	YFact
+632A	TblInput
+632B	𝗡	|N	|𝗡
+632C	I%
+632D	PV
+632E	PMT
+632F	FV
+6330	P/Y	|P/Y
+6331	C/Y	|C/Y
+6332	w(𝑛Min)	w(nMin)	w(𝒏Min)
+6333	Zw(𝑛Min)	Zw(nMin)	Zw(𝒏Min)
+6334	PlotStep
+6335	ZPlotStep
+6336	Xres
+6337	ZXres
+6338	TraceStep
+64	Radian
+65	Degree
+66	Normal
+67	Sci
+68	Eng
+69	Float
+6A	=
+6B	<
+6C	>
+6D	≤	<=
+6E	≥	>=
+6F	≠	!=
+70	+
+71	-
+72	Ans
+73	Fix 
+74	Horiz
+75	Full
+76	Func
+77	Param
+78	Polar
+79	Seq
+7A	IndpntAuto
+7B	IndpntAsk
+7C	DependAuto
+7D	DependAsk
+7E00	Sequential
+7E01	Simul
+7E02	PolarGC
+7E03	RectGC
+7E04	CoordOn
+7E05	CoordOff
+7E06	Thick
+7E07	Dot-Thick
+7E08	AxesOn 
+7E09	AxesOff
+7E0A	GridDot 
+7E0B	GridOff
+7E0C	LabelOn
+7E0D	LabelOff
+7E0E	Web
+7E0F	Time
+7E10	uvAxes
+7E11	vwAxes
+7E12	uwAxes
+7F	□	squareplot	plotsquare
+80	﹢	crossplot	plotcross
+81	·	dotplot	plotdot
+82	*
+83	/
+84	Trace
+85	ClrDraw
+86	ZStandard
+87	ZTrig
+88	ZBox
+89	Zoom In
+8A	Zoom Out
+8B	ZSquare
+8C	ZInteger
+8D	ZPrevious
+8E	ZDecimal
+8F	ZoomStat
+90	ZoomRcl
+91	PrintScreen
+92	ZoomSto
+93	Text(
+94	 nPr 
+95	 nCr 
+96	FnOn 
+97	FnOff 
+98	StorePic 
+99	RecallPic 
+9A	StoreGDB 
+9B	RecallGDB 
+9C	Line(
+9D	Vertical 
+9E	Pt-On(
+9F	Pt-Off(
+A0	Pt-Change(
+A1	Pxl-On(
+A2	Pxl-Off(
+A3	Pxl-Change(
+A4	Shade(
+A5	Circle(
+A6	Horizontal 
+A7	Tangent(
+A8	DrawInv 
+A9	DrawF 
+AA00	Str1
+AA01	Str2
+AA02	Str3
+AA03	Str4
+AA04	Str5
+AA05	Str6
+AA06	Str7
+AA07	Str8
+AA08	Str9
+AA09	Str0
+AB	rand
+AC	π	pi
+AD	getKey
+AE	'
+AF	?
+B0	⁻	~	|-
+B1	int(
+B2	abs(
+B3	det(
+B4	identity(
+B5	dim(
+B6	sum(
+B7	prod(
+B8	not(
+B9	iPart(
+BA	fPart(
+BB00	npv(
+BB01	irr(
+BB02	bal(
+BB03	ΣPrn(	SigmaPrn(
+BB04	ΣInt(	SigmaInt(
+BB05	►Nom(	>Nom(
+BB06	►Eff(	>Eff(
+BB07	dbd(
+BB08	lcm(
+BB09	gcd(
+BB0A	randInt(
+BB0B	randBin(
+BB0C	sub(
+BB0D	stdDev(
+BB0E	variance(
+BB0F	inString(
+BB10	normalcdf(
+BB11	invNorm(
+BB12	tcdf(
+BB13	χ²cdf(	chi^2cdf(	χ^2cdf(	chi²cdf(
+BB14	𝙵cdf(	Fcdf(	𝐅cdf(
+BB15	binompdf(
+BB16	binomcdf(
+BB17	poissonpdf(
+BB18	poissoncdf(
+BB19	geometpdf(
+BB1A	geometcdf(
+BB1B	normalpdf(
+BB1C	tpdf(
+BB1D	χ²pdf(	chi^2pdf(	χ^2pdf(	chi²pdf(
+BB1E	𝙵pdf(	Fpdf(	𝐅pdf(
+BB1F	randNorm(
+BB20	tvm_Pmt
+BB21	tvm_I%
+BB22	tvm_PV
+BB23	tvm_𝗡	tvm_N
+BB24	tvm_FV
+BB25	conj(
+BB26	real(
+BB27	imag(
+BB28	angle(
+BB29	cumSum(
+BB2A	expr(
+BB2B	length(
+BB2C	ΔList(	DeltaList(
+BB2D	ref(
+BB2E	rref(
+BB2F	►Rect	>Rect
+BB30	►Polar	>Polar
+BB31	𝑒	[e]
+BB32	SinReg 
+BB33	Logistic 
+BB34	LinRegTTest 
+BB35	ShadeNorm(
+BB36	Shade_t(
+BB37	Shadeχ²(	Shadechi^2(	Shadeχ^2(	Shadechi²(
+BB38	Shade𝙵(	ShadeF(	Shade𝐅(
+BB39	Matr►list(	Matr>list(
+BB3A	List►matr(	List>matr(
+BB3B	Z-Test(
+BB3C	T-Test 
+BB3D	2-SampZTest(
+BB3E	1-PropZTest(
+BB3F	2-PropZTest(
+BB40	χ²-Test(	chi^2-Test(	χ^2-Test(	chi²-Test(
+BB41	ZInterval 
+BB42	2-SampZInt(
+BB43	1-PropZInt(
+BB44	2-PropZInt(
+BB45	GraphStyle(
+BB46	2-SampTTest 
+BB47	2-Samp𝙵Test 	2-SampFTest 	2-Samp𝐅Test 
+BB48	TInterval 
+BB49	2-SampTInt 
+BB4A	SetUpEditor 
+BB4B	Pmt_End
+BB4C	Pmt_Bgn
+BB4D	Real
+BB4E	r𝑒^θ𝑖	re^thetai	re^θ𝑖	re^θi	re^theta𝑖
+BB4F	a+b𝑖	a+bi
+BB50	ExprOn
+BB51	ExprOff
+BB52	ClrAllLists
+BB53	GetCalc(
+BB54	DelVar 
+BB55	Equ►String(	Equ>String(
+BB56	String►Equ(	String>Equ(
+BB57	Clear Entries
+BB58	Select(
+BB59	ANOVA(
+BB5A	ModBoxplot
+BB5B	NormProbPlot
+BB64	G-T
+BB65	ZoomFit
+BB66	DiagnosticOn
+BB67	DiagnosticOff
+BB68	Archive 
+BB69	UnArchive 
+BB6A	Asm(
+BB6B	AsmComp(
+BB6C	AsmPrgm
+BB6E	Á
+BB6F	À
+BB70	Â
+BB71	Ä
+BB72	á
+BB73	à
+BB74	â
+BB75	ä
+BB76	É
+BB77	È
+BB78	Ê
+BB79	Ë
+BB7A	é
+BB7B	è
+BB7C	ê
+BB7D	ë
+BB7F	Ì
+BB80	Î
+BB81	Ï
+BB82	í
+BB83	ì
+BB84	î
+BB85	ï
+BB86	Ó
+BB87	Ò
+BB88	Ô
+BB89	Ö
+BB8A	ó
+BB8B	ò
+BB8C	ô
+BB8D	ö
+BB8E	Ú
+BB8F	Ù
+BB90	Û
+BB91	Ü
+BB92	ú
+BB93	ù
+BB94	û
+BB95	ü
+BB96	Ç
+BB97	ç
+BB98	Ñ
+BB99	ñ
+BB9A	´	|'	^^'
+BB9B	`	|`	^^`
+BB9C	¨	|:	^^:
+BB9D	¿	|?
+BB9E	¡	|!
+BB9F	α	alpha
+BBA0	β	beta
+BBA1	γ	gamma
+BBA2	Δ	Delta
+BBA3	δ	delta
+BBA4	ε	epsilon
+BBA5	λ	lambda
+BBA6	μ	mu
+BBA7	π	greek_pi	|π
+BBA8	ρ	rho
+BBA9	Σ	Sigma
+BBAB	Φ	Phi
+BBAC	Ω	Omega
+BBAD	p̂	phat	ṗ
+BBAE	χ	chi
+BBAF	𝙵	|F	𝐅	|𝐅
+BBB0	a
+BBB1	b
+BBB2	c
+BBB3	d
+BBB4	e
+BBB5	f
+BBB6	g
+BBB7	h
+BBB8	i
+BBB9	j
+BBBA	k
+BBBC	l
+BBBD	m
+BBBE	n
+BBBF	o
+BBC0	p
+BBC1	q
+BBC2	r
+BBC3	s
+BBC4	t
+BBC5	u
+BBC6	v
+BBC7	w
+BBC8	x
+BBC9	y
+BBCA	z
+BBCB	σ	sigma
+BBCC	τ	tau
+BBCD	Í
+BBCE	GarbageCollect
+BBCF	~	|~
+BBD1	@
+BBD2	#
+BBD3	$
+BBD4	&
+BBD5	`
+BBD6	;
+BBD7	\\
+BBD8	|
+BBD9	_
+BBDA	%
+BBDB	…	...
+BBDC	∠	|<
+BBDD	ß	sharps
+BBDE	ˣ	^^x
+BBDF	ᴛ	smallT
+BBE0	₀	small0
+BBE1	₁	small1
+BBE2	₂	small2
+BBE3	₃	small3
+BBE4	₄	small4
+BBE5	₅	small5
+BBE6	₆	small6
+BBE7	₇	small7
+BBE8	₈	small8
+BBE9	₉	small9
+BBEA	₁₀	small10
+BBEB	◄	<|
+BBEC	►	|>
+BBED	↑	uparrow
+BBEE	↓	downarrow
+BBF0	×	xmark
+BBF1	∫	integral
+BBF2	🡁	bolduparrow	🡅
+BBF3	🠿	bolddownarrow	🡇
+BBF4	√	squareroot	sqrt
+BBF5	⌸	invertedequal
+BC	√(	sqrt(
+BD	³√(	cuberoot(
+BE	ln(
+BF	𝑒^(	e^^(
+C0	log(
+C1	₁₀^(	10^^(
+C2	sin(
+C3	sin⁻¹(	sin^-1(	arcsin(	asin(
+C4	cos(
+C5	cos⁻¹(	cos^-1(	arccos(	acos(
+C6	tan(
+C7	tan⁻¹(	tan^-1(	arctan(	atan(
+C8	sinh(
+C9	sinh⁻¹(	sinh^-1(	arcsinh(	asinh(
+CA	cosh(
+CB	cosh⁻¹(	cosh^-1(	arccosh(	acosh(
+CC	tanh(
+CD	tanh⁻¹(	tanh^-1(	arctanh(	atanh(
+CE	If 
+CF	Then
+D0	Else
+D1	While 
+D2	Repeat 
+D3	For(
+D4	End
+D5	Return
+D6	Lbl 
+D7	Goto 
+D8	Pause 
+D9	Stop
+DA	IS>(
+DB	DS<(
+DC	Input 
+DD	Prompt 
+DE	Disp 
+DF	DispGraph
+E0	Output(
+E1	ClrHome
+E2	Fill(
+E3	SortA(
+E4	SortD(
+E5	DispTable
+E6	Menu(
+E7	Send(
+E8	Get(
+E9	PlotsOn 
+EA	PlotsOff 
+EB	ʟ	|L	⌊	smallL
+EC	Plot1(
+ED	Plot2(
+EE	Plot3(
+EF00	setDate(
+EF01	setTime(
+EF02	checkTmr(
+EF03	setDtFmt(
+EF04	setTmFmt(
+EF05	timeCnv(
+EF06	dayOfWk(
+EF07	getDtStr(
+EF08	getTmStr(
+EF09	getDate
+EF0A	getTime
+EF0B	startTmr
+EF0C	getDtFmt
+EF0D	getTmFmt
+EF0E	isClockOn
+EF0F	ClockOff
+EF10	ClockOn
+EF11	OpenLib(
+EF12	ExecLib 
+EF13	invT(
+EF14	χ²GOF-Test(	chi^2GOF-Test(	χ^2GOF-Test(	chi²GOF-Test(
+EF15	LinRegTInt 
+EF16	Manual-Fit 
+EF17	ZQuadrant1
+EF18	ZFrac1⁄2	ZFrac1/2
+EF19	ZFrac1⁄3	ZFrac1/3
+EF1A	ZFrac1⁄4	ZFrac1/4
+EF1B	ZFrac1⁄5	ZFrac1/5
+EF1C	ZFrac1⁄8	ZFrac1/8
+EF1D	ZFrac1⁄10	ZFrac1/10
+EF1E	⬚	mathprintbox
+EF2E	⁄	n/d
+EF2F	␣	Un/d	ᵤ
+EF30	►n⁄d◄►Un⁄d	>n/d<>Un/d	►n/d◄►Un/d	>n⁄d<>Un⁄d
+EF31	►F◄►D	>F<>D
+EF32	remainder(
+EF33	Σ(	Sigma(
+EF34	logBASE(
+EF35	randIntNoRep(
+EF37	MATHPRINT	[MATHPRINT]
+EF38	CLASSIC	[CLASSIC]
+EF39	n⁄d	[n/d]
+EF3A	Un⁄d	[Un/d]
+EF3B	AUTO	[AUTO]
+EF3C	DEC	[DEC]
+EF3D	FRAC-APPROX	[FRAC-APPROX]
+EF3F	STATWIZARD ON	[STATWIZARD ON]
+EF40	STATWIZARD OFF	[STATWIZARD OFF]
+EF41	BLUE
+EF42	RED
+EF43	BLACK
+EF44	MAGENTA
+EF45	GREEN
+EF46	ORANGE
+EF47	BROWN
+EF48	NAVY
+EF49	LTBLUE
+EF4A	YELLOW
+EF4B	WHITE
+EF4C	LTGRAY	LTGREY	LtGrey
+EF4D	MEDGRAY	MEDGREY	MedGrey
+EF4E	GRAY	GREY	Grey
+EF4F	DARKGRAY	DARKGREY	DarkGrey
+EF50	Image1
+EF51	Image2
+EF52	Image3
+EF53	Image4
+EF54	Image5
+EF55	Image6
+EF56	Image7
+EF57	Image8
+EF58	Image9
+EF59	Image0
+EF5A	GridLine 
+EF5B	BackgroundOn 
+EF64	BackgroundOff
+EF65	GraphColor(
+EF66	QuickPlot&Fit-EQ
+EF67	TextColor(
+EF68	Asm84CPrgm
+EF6A	DetectAsymOn
+EF6B	DetectAsymOff
+EF6C	BorderColor 
+EF73	.	tinydotplot	plottinydot
+EF74	Thin
+EF75	Dot-Thin
+EF79	PlySmlt2
+EF7A	Asm84CEPrgm
+EF81	Quartiles Setting…	Quartiles Setting...
+EF82	u(𝑛-2)	u(n-2)	u(𝒏-2)
+EF83	v(𝑛-2)	v(n-2)	v(𝒏-2)
+EF84	w(𝑛-2)	w(n-2)	w(𝒏-2)
+EF85	u(𝑛-1)	u(n-1)	u(𝒏-1)
+EF86	v(𝑛-1)	v(n-1)	v(𝒏-1)
+EF87	w(𝑛-1)	w(n-1)	w(𝒏-1)
+EF88	u(𝑛)	u(n)	u(𝒏)
+EF89	v(𝑛)	v(n)	v(𝒏)
+EF8A	w(𝑛)	w(n)	w(𝒏)
+EF8B	u(𝑛+1)	u(n+1)	u(𝒏+1)
+EF8C	v(𝑛+1)	v(n+1)	v(𝒏+1)
+EF8D	w(𝑛+1)	w(n+1)	w(𝒏+1)
+EF8E	pieceWise(
+EF8F	SEQ(𝑛)	SEQ(n)	SEQ(𝒏)
+EF90	SEQ(𝑛+1)	SEQ(n+1)	SEQ(𝒏+1)
+EF91	SEQ(𝑛+2)	SEQ(n+2)	SEQ(𝒏+2)
+EF92	LEFT
+EF93	CENTER
+EF94	RIGHT
+EF95	invBinom(
+EF96	Wait 
+EF97	toString(
+EF98	eval(
+EF9E	Execute Program
+EF9F	Undo Clear
+EFA0	Insert Line Above
+EFA1	Cut Line
+EFA2	Copy Line
+EFA3	Paste Line Below
+EFA4	Insert Comment Above
+EFA5	Quit Editor
+EFA6	piecewise(
+F0	^
+F1	ˣ√	xroot
+F2	1-Var Stats 
+F3	2-Var Stats 
+F4	LinReg(a+bx) 
+F5	ExpReg 
+F6	LnReg 
+F7	PwrReg 
+F8	Med-Med 
+F9	QuadReg 
+FA	ClrList 
+FB	ClrTable
+FC	Histogram
+FD	xyLine
+FE	Scatter
+FF	LinReg(ax+b) 
