@@ -161,6 +161,9 @@ pub struct App {
     binding_busy: bool,
     backups: Option<Vec<(PathBuf, u64, std::time::SystemTime)>>,
     inbox: Inbox,
+    /// The release the user chose "Later" for; its toast stays hidden until the next launch.
+    #[cfg(not(target_arch = "wasm32"))]
+    update_dismissed: Option<String>,
 }
 
 impl App {
@@ -178,7 +181,8 @@ impl App {
         #[allow(unused_mut)]
         let mut settings = Settings::load();
         #[cfg(not(target_arch = "wasm32"))]
-        if settings.auto_update && crate::update::now().saturating_sub(settings.last_update_check) > crate::update::DAY && !cfg!(debug_assertions) {
+        // Every launch, so a pending update is offered again after a restart.
+        if settings.auto_update && !cfg!(debug_assertions) {
             crate::update::check(ctx);
             settings.last_update_check = crate::update::now();
             settings.save();
@@ -218,6 +222,8 @@ impl App {
             binding_busy: false,
             backups: None,
             inbox: Inbox::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            update_dismissed: None,
         }
     }
 
@@ -459,7 +465,8 @@ impl eframe::App for App {
             apply_theme(ctx, dark);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if crate::update::take_quit() {
+        // Also covers Settings' button and edits made during the download: the quit stays pending.
+        if self.update_blocker().is_none() && crate::update::take_quit() {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         self.take_picked();
@@ -515,7 +522,76 @@ impl eframe::App for App {
         self.rename_dialog(ctx);
         self.delete_dialog(ctx);
         self.backup_dialogs(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.daily_update_check(ctx);
+            if !modal_open {
+                self.update_toast(ctx);
+            }
+        }
         self.draw_toast(ctx);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl App {
+    /// For an app left open: the check at launch only covers the first day.
+    fn daily_update_check(&mut self, ctx: &egui::Context) {
+        if !self.settings.auto_update || cfg!(debug_assertions) {
+            return;
+        }
+        if crate::update::now().saturating_sub(self.settings.last_update_check) > crate::update::DAY {
+            crate::update::check(ctx);
+            self.settings.last_update_check = crate::update::now();
+            self.save_settings();
+        }
+        ctx.request_repaint_after(std::time::Duration::from_secs(60 * 60));
+    }
+
+    /// Installing closes the app: why that would lose something right now.
+    fn update_blocker(&self) -> Option<&'static str> {
+        if self.busy.is_some() {
+            Some("Wait for the calculator transfer to finish.")
+        } else if self.editor.as_ref().is_some_and(|e| e.dirty()) {
+            Some("Save or close your program first.")
+        } else {
+            None
+        }
+    }
+
+    /// Offers a newer release on every page, bottom right.
+    fn update_toast(&mut self, ctx: &egui::Context) {
+        let Some(tag) = crate::update::available() else { return };
+        if self.update_dismissed.as_ref() == Some(&tag) {
+            return;
+        }
+        let downloading = crate::update::busy();
+        let blocked = self.update_blocker();
+        egui::Area::new(Id::new("update_toast")).anchor(Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0)).show(ctx, |ui| {
+            egui::Frame::new().fill(CARD()).stroke(Stroke::new(1.0_f32, BORDER())).corner_radius(8).inner_margin(12).show(ui, |ui| {
+                ui.set_width(300.0);
+                ui.label(egui::RichText::new(format!("RustyTI {tag} is available")).font(semibold(14.0)).color(TEXT()));
+                // Download progress or why it failed.
+                let status = crate::update::status();
+                let note = blocked.map(str::to_owned).unwrap_or_else(|| {
+                    if status.starts_with(&format!("{tag} is available")) { format!("You have v{}.", crate::update::VERSION) } else { status }
+                });
+                ui.label(egui::RichText::new(note).font(font(12.5)).color(TEXT()));
+                if !downloading {
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if blocked.is_none() {
+                            if accent_button(ui, &format!("Update to {tag}")).clicked() {
+                                crate::update::install(ctx);
+                            }
+                        }
+                        if button(ui, "Later").clicked() {
+                            self.update_dismissed = Some(tag.clone());
+                        }
+                    });
+                }
+            });
+        });
     }
 }
 
@@ -1297,7 +1373,14 @@ impl App {
         let screen = ctx.screen_rect();
         let galley = ctx.fonts(|f| f.layout(msg.clone(), font(13.5), TEXT(), (screen.width() - 120.0).min(640.0)));
         let size = galley.size() + vec2(32.0, 20.0);
-        let rect = Rect::from_center_size(pos2(screen.center().x, screen.bottom() - 40.0 - size.y / 2.0), size);
+        let mut rect = Rect::from_center_size(pos2(screen.center().x, screen.bottom() - 40.0 - size.y / 2.0), size);
+        // Sit above the update toast instead of covering its buttons.
+        let update = egui::LayerId::new(egui::Order::Middle, Id::new("update_toast"));
+        if let Some(u) = ctx.memory(|m| m.areas().visible_last_frame(&update).then(|| m.area_rect(update.id)).flatten()) {
+            if u.intersects(rect) {
+                rect = rect.translate(vec2(0.0, u.top() - 8.0 - rect.bottom()));
+            }
+        }
         let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, Id::new("toast")));
         p.rect(rect, 8, CARD(), Stroke::new(1.0_f32, BORDER()), StrokeKind::Inside);
         p.galley(rect.min + vec2(16.0, 10.0), galley, TEXT());

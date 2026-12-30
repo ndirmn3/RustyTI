@@ -534,7 +534,7 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     fn desktop_settings(ui: &mut Ui, set: &mut crate::settings::Settings, ctx: &eframe::egui::Context) {
             let status = crate::update::status();
-            let desc = if status.is_empty() { format!("RustyTI v{} · checks GitHub at most once a day", crate::update::VERSION) } else { status };
+            let desc = if status.is_empty() { format!("RustyTI v{} · checks GitHub at launch, then daily", crate::update::VERSION) } else { status };
             let busy = crate::update::busy();
             setting_row(ui, I_UPDATE, "Automatically check for updates", &desc, 300.0, |ui| {
                 toggle(ui, &mut set.auto_update);

@@ -7,26 +7,27 @@ function Draw([int]$size) {
     $bmp = New-Object System.Drawing.Bitmap $size, $size
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = "AntiAlias"
-    $s = $size / 64.0
+    $s = $size / 256.0   # same grid as logo-concepts\a-flat.svg
+    $red = [System.Drawing.Color]::FromArgb(255, 196, 43, 28)
+    $redFill = New-Object System.Drawing.SolidBrush $red
+    $white = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::White)
     function RoundRect($x, $y, $w, $h, $r) {
         $p = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $p.AddArc($x, $y, 2 * $r, 2 * $r, 180, 90); $p.AddArc($x + $w - 2 * $r, $y, 2 * $r, 2 * $r, 270, 90)
-        $p.AddArc($x + $w - 2 * $r, $y + $h - 2 * $r, 2 * $r, 2 * $r, 0, 90); $p.AddArc($x, $y + $h - 2 * $r, 2 * $r, 2 * $r, 90, 90)
+        $x *= $s; $y *= $s; $w *= $s; $h *= $s; $d = 2 * $r * $s
+        $p.AddArc($x, $y, $d, $d, 180, 90); $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+        $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90); $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
         $p.CloseFigure(); $p
     }
-    $body = RoundRect (10 * $s) (2 * $s) (44 * $s) (60 * $s) (9 * $s)
-    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 196, 43, 28))), $body)
-    $screen = RoundRect (16 * $s) (8 * $s) (32 * $s) (20 * $s) (3 * $s)
-    $g.FillPath((New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 246, 240, 232))), $screen)
-    $line = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 196, 43, 28)), (2.4 * $s)
+    $g.FillPath($redFill, (RoundRect 48 8 160 240 36))
+    $g.FillPath($white, (RoundRect 72 32 112 80 14))
+    # A heavier graph line keeps it visible in the 16 and 32 px icons.
+    $width = if ($size -le 32) { 20 } else { 14 }
+    $line = New-Object System.Drawing.Pen $red, ($width * $s)
+    $line.StartCap = "Round"; $line.EndCap = "Round"; $line.LineJoin = "Round"
     $g.DrawLines($line, [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF (19 * $s), (23 * $s)), (New-Object System.Drawing.PointF (26 * $s), (16 * $s)),
-        (New-Object System.Drawing.PointF (33 * $s), (20 * $s)), (New-Object System.Drawing.PointF (45 * $s), (11 * $s))))
-    $key = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 255, 255, 255))
-    foreach ($row in 0..2) { foreach ($col in 0..2) {
-        $k = RoundRect ((16 + $col * 11.5) * $s) ((34 + $row * 8.5) * $s) (9 * $s) (5.5 * $s) (2 * $s)
-        $g.FillPath($key, $k)
-    } }
+        (New-Object System.Drawing.PointF (88 * $s), (92 * $s)), (New-Object System.Drawing.PointF (116 * $s), (68 * $s)),
+        (New-Object System.Drawing.PointF (138 * $s), (80 * $s)), (New-Object System.Drawing.PointF (168 * $s), (52 * $s))))
+    foreach ($y in 136, 188) { foreach ($x in 72, 136) { $g.FillPath($white, (RoundRect $x $y 48 36 12)) } }
     $g.Dispose()
     $bmp
 }

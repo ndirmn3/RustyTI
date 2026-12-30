@@ -18,7 +18,7 @@ RustyTI is not affiliated with or endorsed by Texas Instruments.
 - **Viewer** for compiled (assembly/C) programs and AppVars: type, size, header and hex dump.
 - **C editor**: edit `.c`/`.h` files with syntax colors. Build & Send runs your installed [CEdev](https://ce-programming.github.io/toolchain/) toolchain (`make`) on the project and sends the resulting `.8xp`. CEdev isn't bundled.
 - **Settings**: System/Light/Dark theme, default send location, screen zoom, automatic update checks (with a Check for updates button), backup folder, and CEdev folder.
-- **Updates**: checks this repository's GitHub releases (pre-releases included) at most once a day, and installs a new version only when you click Update.
+- **Updates**: checks this repository's GitHub releases (pre-releases included) at launch and then daily, shows a notice when a newer version is out, and installs it only when you click Update.
 
 ## Install
 

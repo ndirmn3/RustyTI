@@ -86,7 +86,7 @@ impl Editor {
         }
     }
 
-    fn dirty(&self) -> bool {
+    pub(super) fn dirty(&self) -> bool {
         match &self.kind {
             Kind::Basic { text, original, .. } => text != original,
             Kind::C { text, saved, .. } => text != saved,
